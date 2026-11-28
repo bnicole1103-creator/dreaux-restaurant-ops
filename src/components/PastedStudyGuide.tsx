@@ -44,7 +44,7 @@ export function PastedStudyGuide({location,kind,onSaved,sourceText,onBusy}:{loca
    if(result.error){
     let detail=''
     try{detail=(await (result.error as any).context?.json())?.error??''}catch{}
-    if(/No valid, source-backed sections|generated sections were invalid|generated guide format was invalid|No usable study guide/i.test(detail)){
+    if(/^(FunctionsFetchError|FunctionsRelayError)$/.test(result.error.name)||/No valid, source-backed sections|generated sections were invalid|generated guide format was invalid|No usable study guide/i.test(detail)){
      showSourcePreview();return
     }
     throw Error(detail||result.error.message)
