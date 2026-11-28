@@ -1,3 +1,4 @@
+import {TaskDialog} from '../components/TaskDialog'
 import type { CSSProperties } from 'react'
 import {ClearReservationButton} from '../components/ClearReservationButton'
 import {watchReservations} from '../lib/reservationRefresh'
@@ -1987,12 +1988,7 @@ const [partySize, setPartySize] = useState(1)
 
       {/* OPEN SHIFT PANEL */}
       {showShiftPanel && (
-        <div data-design-block="copy.4c37ee59da8684e0.1" className="modal-backdrop">
-          <div data-design-block="copy.7d0744713f5fc9bb.1" className="modal-card">
-            <h2 data-design-block="copy.2e495f44a1c1f630.2">
-              {activeShift?.status==='scheduled'?`Open ${activeShift.shift_name}`:<PageWord id="copy.0497adccc2d89aba.1">{"Open today’s shift"}</PageWord>}
-            </h2>
-
+        <TaskDialog title={activeShift?.status==='scheduled'?`Open ${activeShift.shift_name}`:'Open today’s shift'} busy={saving} onClose={()=>setShowShiftPanel(false)}>
             <label data-design-block="copy.3d1e6e08d094dff9.1"><ScreenText id="FloorPage.72315bf916b430e1">
               Shift
 
@@ -2032,8 +2028,7 @@ const [partySize, setPartySize] = useState(1)
                   : <PageWord id="copy.9edf63cd9421412f.1">{"Open shift"}</PageWord>}
               </button>
             </div>
-          </div>
-        </div>
+        </TaskDialog>
       )}
 
       {manualReservation&&<ManualReservation floating location={locationId} organization={organizationId} tables={tables} initialDate={activeShift?.shift_date??reservationToday()} onClose={()=>setManualReservation(false)} onSaved={message=>{setReservationUploadMessage(message);setSidebarReservationId('');setShowReservationsPanel(true);void loadReservations(locationId)}}/>}
