@@ -97,6 +97,7 @@ type ShiftSectionCard = {
 
 type ActiveTableSession = {
   id: string
+  reservationId?: string | null
   primaryTableId: string
   serverId: string | null
   guestName: string | null
@@ -575,7 +576,8 @@ const [partySize, setPartySize] = useState(1)
           party_size,
           status,
           seated_at,
-          closed_at
+          closed_at,
+          reservation_id
         `)
         .eq('shift_id', shiftId)
         .is('closed_at', null)
@@ -632,6 +634,7 @@ const [partySize, setPartySize] = useState(1)
         return {
           id: session.id,
           primaryTableId: session.table_id,
+          reservationId: session.reservation_id,
           serverId: session.server_id,
           guestName: session.guest_name,
           partySize: session.party_size ?? 1,
@@ -1049,6 +1052,35 @@ const [partySize, setPartySize] = useState(1)
         return '#2563eb'
       default:
         return undefined
+    }
+  }
+
+  async function unseatReservation(sessionId: string) {
+    if (saving || !window.confirm('Return this party to Reservations and release its tables?')) return false
+    setSaving(true)
+    setError('')
+    try {
+      const { error: unseatError } = await supabase.rpc('floor_unseat_reservation', {
+        p_location_id: locationId,
+        p_session_id: sessionId,
+      })
+      if (unseatError) {
+        setError(unseatError.message)
+        return false
+      }
+
+      await Promise.all([
+        loadReservations(locationId),
+        loadTableSessions(activeShiftId),
+        loadRotation(activeShiftId),
+        loadRotationLog(activeShiftId),
+        loadSeatingHistory(activeShiftId),
+      ])
+      notifyReservationsChanged()
+      setFloorNotice('Party returned to Reservations. Tables released.')
+      return true
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -1764,7 +1796,7 @@ const [partySize, setPartySize] = useState(1)
       )}
 
       <div className="floor-map-and-guests">
-      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={reservationToday()} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft} assignDisabled={arrangeMode||!!tableAssignmentDraft} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}} canSeat={activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];setSelectedTableIds(ids);const t=tables.find(t=>t.id===p.primaryTableId||t.id===ids[0]);if(t)setActiveRoomId(t.room_id);setShowTablePanel(true)}}/>}
+      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={reservationToday()} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft} assignDisabled={arrangeMode||!!tableAssignmentDraft} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}} canSeat={activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onUnseat={unseatReservation} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];setSelectedTableIds(ids);const t=tables.find(t=>t.id===p.primaryTableId||t.id===ids[0]);if(t)setActiveRoomId(t.room_id);setShowTablePanel(true)}}/>}
       <section className="floor-workspace-panel floor-map-workspace" aria-label="Floor map" tabIndex={-1} ref={assignmentMapRef}>
         {tableAssignmentDraft && <div className="floor-booking-assignment">
           <strong>Assign tables · {tableAssignmentDraft.reservation.guest_name} · {tableAssignmentDraft.reservation.party_size} guests</strong>
