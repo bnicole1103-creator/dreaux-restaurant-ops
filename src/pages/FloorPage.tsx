@@ -231,6 +231,7 @@ export function FloorPage() {
   const [editTableName, setEditTableName] = useState('')
   const [editSeatCount, setEditSeatCount] = useState(2)
 
+  const [addTableError,setAddTableError]=useState('')
   const [showAddTablePanel, setShowAddTablePanel] = useState(false)
   const [newTableName, setNewTableName] = useState('')
   const [newTableSeats, setNewTableSeats] = useState(2)
@@ -1532,7 +1533,7 @@ const [partySize, setPartySize] = useState(1)
 
     try {
       setSaving(true)
-      setError('')
+      setAddTableError('')
 
       const cleanName = newTableName.trim()
 
@@ -1560,7 +1561,7 @@ const [partySize, setPartySize] = useState(1)
             ),
             shape: newTableShape,
             position_x: 8 + column * 15,
-            position_y: 10 + row * 18,
+            position_y: Math.min(90,10 + row * 18),
             width:
               newTableShape === 'rectangle' ? 16 : 10,
             height: 10,
@@ -1571,7 +1572,6 @@ const [partySize, setPartySize] = useState(1)
             location_id,
             room_id,
             table_name,
-          table_ids,
             seat_count,
             shape,
             position_x,
@@ -1593,11 +1593,10 @@ const [partySize, setPartySize] = useState(1)
       setNewTableShape('round')
       setShowAddTablePanel(false)
     } catch (caughtError) {
-      setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Unable to add the table.',
-      )
+      const failure=caughtError as {code?:string;message?:string}
+      setAddTableError(failure.code==='23505'
+        ? 'That table name is already in use. Choose a different name.'
+        : failure.message||'Unable to add the table.')
     } finally {
       setSaving(false)
     }
@@ -1731,7 +1730,7 @@ const [partySize, setPartySize] = useState(1)
       <div className="floor-top-status"><AccessSection page="floor" section="schedule"><FloorScheduleBox compact location={locationId} date={activeShift?.shift_date??serviceDay()}/></AccessSection><LiveSeatingFinder location={locationId} canSeat={!saving&&activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onShow={ids=>{setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);setFloorView('map')}} onSeat={(ids,party)=>{if(activeShift?.status!=='open'||activeShift.shift_date!==reservationToday()){setError('Open today’s shift before seating.');return}if((pendingWalkin||seatReservationId||guestName||guestPhone||guestEmail)&&!window.confirm('Replace the current seating draft with this new party?'))return;setPendingWalkin(null);setSeatReservationId('');setGuestName('');setGuestPhone('');setGuestEmail('');setPartySize(party);setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);const servers=[...new Set(ids.map(id=>assignments.find(a=>a.table_id===id)?.server_id).filter(Boolean))];setSeatServerId(servers.length===1?servers[0]??'':'');setFloorView('map');setShowReservationsPanel(false);setShowSeatPanel(true)}}/></div>
         <ServerWorkload servers={rotationServers} parties={activeSessions} name={memberName}/>
       </FloorFloatingPanel>
-      <FloorFloatingPanel title="Rooms & layout" open={floorView==='rooms'} onClose={()=>setFloorView('map')}><button type="button" disabled={!activeRoomId} onClick={()=>{setShowAddTablePanel(true);setFloorView('map')}}>+ Add table</button>
+      <FloorFloatingPanel title="Rooms & layout" open={floorView==='rooms'} onClose={()=>setFloorView('map')}><button type="button" disabled={!activeRoomId} onClick={()=>{setAddTableError('');setShowAddTablePanel(true);setFloorView('map')}}>+ Add table</button>
         <button type="button" disabled={!!tableAssignmentDraft} onClick={()=>{setArrangeMode(v=>!v);setSelectedTableIds([]);setFloorView('map')}}>{arrangeMode?'Done arranging tables':'Arrange tables on map'}</button>
         <p>Room order on this device. Use the arrows to rearrange the room tabs.</p>
         {rooms.map((room,i)=><div className="floor-room-order-row" key={room.id}><button type="button" onClick={()=>setActiveRoomId(room.id)} aria-pressed={activeRoomId===room.id}>{room.name}</button>{[-1,1].map(direction=><button key={direction} type="button" aria-label={`Move ${room.name} ${direction<0?'earlier':'later'}`} disabled={i+direction<0||i+direction>=rooms.length} onClick={()=>{const next=[...rooms];[next[i],next[i+direction]]=[next[i+direction],next[i]];setRooms(next);try{localStorage.setItem('floor-room-order:'+locationId,JSON.stringify(next.map(r=>r.id)))}catch{setFloorNotice('Room order changed for this session; device storage is unavailable.')}}}>{direction<0?'↑':'↓'}</button>)}</div>)}
@@ -2905,6 +2904,7 @@ const [partySize, setPartySize] = useState(1)
           <div data-design-block="copy.7d0744713f5fc9bb.8" className="modal-card">
             <p data-design-block="copy.b78f32efa3eeed28.8" className="eyebrow"><ScreenText id="FloorPage.346033551ea3dce7">Floor Setup</ScreenText></p>
             <h2 data-design-block="copy.2e495f44a1c1f630.9"><ScreenText id="FloorPage.562edf163d27ecd6">Add Table</ScreenText></h2>
+            {addTableError&&<p role="alert">{addTableError}</p>}
 
             <div data-design-block="copy.fa67687a0b969081.1"
               style={{

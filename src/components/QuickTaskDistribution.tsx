@@ -60,10 +60,11 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
  setSelected(matched);distribute(matched)
  }}>Preview all matching {phase.toLowerCase()} groups</button>{groups.map(g=><label className="task-card" key={g.id}><input type="checkbox" disabled={!recipients(g).length} checked={selected.includes(g.id)} onChange={e=>{setSelected(v=>e.target.checked?[...v,g.id]:v.filter(id=>id!==g.id));invalidate()}}/><span><strong>{g.title}</strong><small>{g.position} · {g.phase}{!recipients(g).length?' · No matching crew':''} · {g.items.length} tasks{g.due_time?' · Due '+time12(g.due_time):''}</small><small>{g.items.slice(0,2).join(' · ')}{g.items.length>2?' · +'+(g.items.length-2)+' more':''}</small></span></label>)}{!groups.length&&<p>No reviewed groups for this phase and weekday. Add or review them under Presets.</p>}<button type="button" disabled={!selected.length} onClick={()=>distribute(selected)}>Preview distribution</button>{plan.length>0&&<div><h3>Review recipients</h3>{plan.map((p,i)=><div className="task-distribution-row" key={i}><strong>{p.list.title}</strong><small>{p.list.position} · {p.list.items.length} tasks · {p.list.phase}</small><details><summary>Recipients · {p.users.length}</summary>
  <fieldset><legend>Assign {p.list.title} to</legend>
- {recipients(p.list).map(c=><label key={c.user}><input type={p.split?"radio":"checkbox"} name={p.split?"bar-task-recipient-"+i:undefined} checked={p.users.includes(c.user)} onChange={event=>{
+ {p.split&&<small>Each selected employee gets a copy of these tasks.</small>}
+ {recipients(p.list).map(c=><label key={c.user}><input type="checkbox" checked={p.users.includes(c.user)} onChange={event=>{
   const checked=event.target.checked
   request.current=null
-  setPlan(previous=>previous.map((entry,index)=>index===i?{...entry,users:entry.split?[c.user]:checked?[...entry.users,c.user]:entry.users.filter(user=>user!==c.user)}:entry))
+  setPlan(previous=>previous.map((entry,index)=>index===i?{...entry,users:checked?[...entry.users,c.user]:entry.users.filter(user=>user!==c.user)}:entry))
  }}/>{c.name} · {c.role}</label>)}
  </fieldset></details><p>{p.users.map(user=>crew.find(c=>c.user===user)?.name).filter(Boolean).join(', ')||'Choose at least one recipient.'}</p><details><summary>View tasks</summary><ul>{p.list.items.map((item,n)=><li key={n}>{item}</li>)}</ul></details></div>)}<button type="button" disabled={plan.some(entry=>!entry.users.length)} onClick={()=>void publish()}>{busy?'Working…':prepared.active?'Queue these groups for release':'Assign these groups'}</button></div>}</fieldset></details></>}
  <h2>Assigned groups · {day}</h2><AssignedTaskLists location={location} day={day} team refresh={refresh}/></section>
