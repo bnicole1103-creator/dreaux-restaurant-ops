@@ -23,15 +23,17 @@ function AssignedTaskListsForDay({location,day,team=false,refresh=0}:{location:s
  const editing=useRef(false),generation=useRef(0),alive=useRef(true)
  editing.current=!!action
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;generation.current++}},[])
- useEffect(()=>{let live=true,fetching=false
+ useEffect(()=>{let live=true,fetching=false,releasedWhileLoading=false
   async function update(){if(!location||fetching||operation.current||editing.current)return
    const request=++generation.current;fetching=true
    try{const data=await load();if(live&&request===generation.current&&!operation.current&&!editing.current){setRuns(data);setError('')}}
    catch(e){if(live&&request===generation.current&&!operation.current&&!editing.current)setError(errorText(e))}
-   finally{fetching=false;if(live)setLoading(false)}
+   finally{fetching=false;if(live){setLoading(false);if(releasedWhileLoading){releasedWhileLoading=false;void update()}}}
   }
+  const released=()=>{if(fetching)releasedWhileLoading=true;else void update()}
+  window.addEventListener('prepare-day-released',released)
   void update();const visible=()=>{if(document.visibilityState==='visible')void update()};const timer=setInterval(visible,30000);window.addEventListener('focus',visible);document.addEventListener('visibilitychange',visible)
-  return()=>{live=false;generation.current++;clearInterval(timer);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)}
+  return()=>{live=false;generation.current++;clearInterval(timer);window.removeEventListener('prepare-day-released',released);window.removeEventListener('focus',visible);document.removeEventListener('visibilitychange',visible)}
  },[load,location,refresh])
  function begin(){if(operation.current)return false;operation.current=true;generation.current++;setError('');return true}
  async function reloadAfterChange(){const next=await load();if(alive.current)setRuns(next)}

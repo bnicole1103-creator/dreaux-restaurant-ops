@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { build } from 'esbuild'
+
+const { outputFiles } = await build({
+  stdin: {
+    resolveDir: process.cwd(),
+    contents: "export * from './src/lib/quickTaskPlan'; export * from './src/lib/releasedTaskAssignments';",
+  },
+  bundle: true,
+  format: 'esm',
+  write: false,
+})
+const { buildQuickTaskPlan, quickTaskRecipientMatches, countMissingTaskAssignments } =
+  await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+
+const crew = [
+  { user: 'a', name: 'Ari', role: 'Server' },
+  { user: 'b', name: 'Bea', role: 'Bartender' },
+  { user: 'c', name: 'Cam', role: 'Server' },
+  { user: 'd', name: 'Dee', role: 'Host' },
+  { user: 'e', name: 'Eli', role: 'Expediter' },
+  { user: 'f', name: 'Fran', role: 'Busser' },
+]
+const plan = buildQuickTaskPlan([
+  { title: 'Host duties', position: 'Host', phase: 'Opening', items: ['Check guest list'] },
+  { title: 'Busser / runner duties', position: 'Busser / Runner', phase: 'Opening', items: ['Stock clean trays'] },
+  { title: 'Bar duties', position: 'Bartender', phase: 'Opening', items: ['Clean station', 'Stock supplies', 'Check ice'], due_time: '14:00:00' },
+], crew)
+assert.deepEqual(plan.slice(0, 2).map(entry => entry.users), [['d'], ['e']])
+const bar = plan.slice(2)
+assert.deepEqual(bar.map(entry => entry.users[0]).sort(), ['a', 'b', 'c'])
+assert.deepEqual(bar.flatMap(entry => entry.list.items).sort(), ['Check ice', 'Clean station', 'Stock supplies'])
+assert.ok(bar.every(entry => entry.list.due === '14:00'))
+assert.equal(quickTaskRecipientMatches({position:'Host', title:''}, 'Server'), false)
+assert.equal(quickTaskRecipientMatches({position:'Food Runner', title:''}, 'Expo'), true)
+assert.equal(quickTaskRecipientMatches({position:'Bar', title:''}, 'Host'), false)
+assert.throws(() => buildQuickTaskPlan([{ title: 'Host duties', position: 'Host', items: ['A'] }], crew.slice(0, 3)), /No matching crew/)
+
+const legacyBar = buildQuickTaskPlan([
+  { title: 'Server / Bartender — Closing · Glassware & tools', position: 'Server', phase: 'Closing', items: ['Wash shakers', 'Polish glasses'] },
+], crew)
+assert.deepEqual(legacyBar.map(entry => entry.users[0]).sort(), ['a', 'b'])
+assert.ok(legacyBar.every(entry => entry.split && entry.list.items.length === 1))
+
+const expected = plan.map(({ users, list }) => ({ user: users[0], title: list.title, items: list.items }))
+const records = expected.map(task => ({ user_id: task.user, title: task.title, items: task.items }))
+assert.equal(countMissingTaskAssignments(expected, records), 0)
+assert.equal(countMissingTaskAssignments(expected, records.slice(1)), 1)
+assert.equal(countMissingTaskAssignments([...expected, expected[0]], records), 1)
+assert.equal(countMissingTaskAssignments(expected, [{ ...records[0], user_id: 'f' }, ...records.slice(1)]), 1)
