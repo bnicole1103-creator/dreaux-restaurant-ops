@@ -1,0 +1,1 @@
+export const moods=[['ready','✨','Ready to go'],['happy','😊','Feeling good'],['focused','🎯','Focused'],['tired','😴','Low battery'],['need-support','🤝','Could use support'],['energized','⚡','Energized'],['calm','🌿','Calm'],['busy','🔥','In the weeds'],['available','🙋','Available to help'],['celebrating','🎉','Celebrating a win'],['learning','💡','Ready to learn']] as const

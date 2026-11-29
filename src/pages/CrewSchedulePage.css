@@ -11,7 +11,4 @@
 @media(max-width:760px){.crew-week-days{grid-template-columns:repeat(7,112px);overflow-x:auto;scroll-padding:3px}.crew-week{padding:12px}.crew-week-heading h2{font-size:.83rem}.crew-card.crew-person-row{grid-template-columns:40px minmax(0,1fr);gap:10px;padding:16px}.crew-person-row>.crew-avatar{width:40px;height:40px}.crew-person-details .crew-bubble{display:inline-block;max-width:100%}.crew-person-note{grid-column:2}.crew-person-details .crew-shift{display:inline-grid;margin:2px 12px 5px 0}.crew-wall>.crew-heading{padding:14px 16px 6px;gap:8px}.crew-wall>.crew-meta,.crew-wall>[role=alert],.crew-wall>.crew-chat-pages{margin-left:16px;margin-right:16px}.crew-wall>.crew-heading h2{font-size:1rem;gap:6px}.crew-wall .crew-room-count{font-size:.6rem;padding:4px 7px}.crew-row-chat .crew-message-body{max-width:100%}.crew-my-status form{grid-template-columns:1fr}.crew-week-nav button{padding:6px}.crew-my-status{padding:14px}.crew-coverage-launch>span{display:none}}
 @media(prefers-reduced-motion:no-preference){.crew-week-day,.crew-page button{transition:background-color .15s,box-shadow .15s}.crew-week-day:hover{box-shadow:0 2px 8px #38271d15}}
 
-.crew-thought-previews{display:flex;gap:10px;overflow-x:auto;padding:6px 20px 16px}
-.crew-thought-previews:empty{display:none}
-.crew-page .crew-thought-previews .crew-bubble{flex:0 0 auto;display:grid;gap:4px;max-width:min(240px,75vw);min-height:44px;margin:0 0 8px;text-align:left;background:var(--app-background,#f7efe5)}
-.crew-thought-previews .crew-bubble::after{left:16px;bottom:-5px;width:9px;height:9px}
+.crew-week .crew-week-shift strong{white-space:normal;overflow:visible}
