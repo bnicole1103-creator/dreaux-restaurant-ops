@@ -414,7 +414,6 @@ const [partySize, setPartySize] = useState(1)
 
     loadAssignments(activeShiftId)
     loadSections(activeShiftId)
-    loadTableSessions(activeShiftId)
     loadRotation(activeShiftId)
 
     if (locationId) {
@@ -545,8 +544,25 @@ const [partySize, setPartySize] = useState(1)
 
   const [sessionCountShift,setSessionCountShift]=useState('')
   const sessionLoadSequence=useRef(0)
+  const [seatingReadError,setSeatingReadError]=useState('')
   async function loadTableSessions(shiftId: string) {
-    const request=++sessionLoadSequence.current;setSessionCountShift('')
+    const request=++sessionLoadSequence.current
+    const host = await supabase.rpc('floor_host_live_seating',{
+      p_location_id:locationId,p_day:serviceDay(),
+    })
+    if(request!==sessionLoadSequence.current)return
+    if(Array.isArray(host.data)){
+      setActiveSessions(host.data as ActiveTableSession[])
+      setSessionCountShift(shiftId)
+      setSeatingReadError('')
+      return
+    }
+    // Keep the existing floor read path for other roles and during migration rollout.
+    if(!shiftId){
+      setSeatingReadError(host.error?'Open or reload the current shift to check occupied tables.':'')
+      return
+    }
+
     const { data: sessions, error: sessionError } =
       await supabase
         .from('table_sessions')
@@ -565,7 +581,8 @@ const [partySize, setPartySize] = useState(1)
 
     if(request!==sessionLoadSequence.current)return
     if (sessionError) {
-      setError(sessionError.message)
+      setSessionCountShift('')
+      setSeatingReadError(sessionError.message)
       return
     }
 
@@ -574,6 +591,7 @@ const [partySize, setPartySize] = useState(1)
     if (sessionRows.length === 0) {
       setActiveSessions([])
       setSessionCountShift(shiftId)
+      setSeatingReadError('')
       return
     }
 
@@ -587,7 +605,8 @@ const [partySize, setPartySize] = useState(1)
 
     if(request!==sessionLoadSequence.current)return
     if (linkError) {
-      setError(linkError.message)
+      setSessionCountShift('')
+      setSeatingReadError(linkError.message)
       return
     }
 
@@ -623,10 +642,11 @@ const [partySize, setPartySize] = useState(1)
 
     setActiveSessions(nextSessions)
     setSessionCountShift(shiftId)
+    setSeatingReadError('')
   }
 
   const reservationRevision=useReservationRevision(locationId)
-  useEffect(()=>{if(locationId)void loadReservations(locationId);if(activeShiftId){void loadTableSessions(activeShiftId);void loadAssignments(activeShiftId);void loadSections(activeShiftId)}},[locationId,activeShiftId,reservationRevision])
+  useEffect(()=>{if(locationId)void loadReservations(locationId);if(locationId)void loadTableSessions(activeShiftId);if(activeShiftId){void loadAssignments(activeShiftId);void loadSections(activeShiftId)}},[locationId,activeShiftId,reservationRevision])
 
   async function loadReservations(locationIdValue: string) {
     const reservationDate =
@@ -1745,7 +1765,7 @@ const [partySize, setPartySize] = useState(1)
       )}
 
       <div className="floor-map-and-guests">
-      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={reservationToday()} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft} assignDisabled={arrangeMode||!!tableAssignmentDraft} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}} canSeat={activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];setSelectedTableIds(ids);const t=tables.find(t=>t.id===p.primaryTableId||t.id===ids[0]);if(t)setActiveRoomId(t.room_id);setShowTablePanel(true)}}/>}
+      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={reservationToday()} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft} assignDisabled={arrangeMode||!!tableAssignmentDraft} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}} canSeat={activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];setSelectedTableIds(ids);const t=tables.find(t=>t.id===p.primaryTableId||t.id===ids[0]);if(t)setActiveRoomId(t.room_id);setShowTablePanel(true)}}/>}
       <section className="floor-workspace-panel floor-map-workspace" aria-label="Floor map" tabIndex={-1} ref={assignmentMapRef}>
         {tableAssignmentDraft && <div className="floor-booking-assignment">
           <strong>Assign tables · {tableAssignmentDraft.reservation.guest_name} · {tableAssignmentDraft.reservation.party_size} guests</strong>
@@ -1792,6 +1812,7 @@ const [partySize, setPartySize] = useState(1)
         {!arrangeMode&&<button type="button" className="floor-room-zoom" aria-label={fitRoom?'Zoom room':'Fit room'}
           onClick={()=>setFitRoom(value=>!value)}>{fitRoom?'Zoom':'Fit'}</button>}
       </div>
+       {activeSessions.length>0&&<span className="floor-occupancy-key"><i aria-hidden="true"/>Occupied</span>}
        {!!serverKeys.length&&<div className="floor-server-legend" aria-label="Server colors">{serverKeys.map(key=>{const assignment=assignments.find(a=>(a.server_id||'guest:'+a.guest_name)===key)!;return <span key={key}><i style={{background:serverSwatch(key)}}/>{assignment.server_id?memberName(assignment.server_id):assignment.guest_name||'Unlinked team member'}</span>})}</div>}
        {/* LIVE FLOOR */}
        <div data-design-block="copy.04d68e17bc6f50c2.1" className="floor-map-scroll" data-fit-room={fitRoom}
@@ -1827,7 +1848,7 @@ const [partySize, setPartySize] = useState(1)
             <button data-design-block="copy.083172655a60a9cf.1"
               key={table.id}
               aria-pressed={selected}
-              aria-label={`${table.table_name}, ${table.seat_count} seats${selected ? ", selected" : ""}`}
+              aria-label={`${table.table_name}, ${table.seat_count} seats${activeSession ? ", occupied" : ""}${selected ? ", selected" : ""}`}
               className={`floor-table ${
                 table.shape
               } ${
@@ -1885,6 +1906,7 @@ const [partySize, setPartySize] = useState(1)
                 handleTablePointerUp
               }
             >
+              {activeSession&&<span className="floor-occupied-marker" aria-hidden="true"/>}
               <strong>
                 {table.table_name}
               </strong>
