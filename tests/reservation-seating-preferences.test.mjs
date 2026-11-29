@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { build } from 'esbuild'
 
 const {outputFiles}=await build({
-  stdin:{resolveDir:process.cwd(),contents:"export * from './src/lib/reservationCapacity'; export * from './src/lib/reservationSeating'; export * from './src/lib/reservationConfirmation'"},
+  stdin:{resolveDir:process.cwd(),contents:"export * from './src/lib/reservationCapacity'; export * from './src/lib/reservationPlanning'; export * from './src/lib/reservationSeating'; export * from './src/lib/reservationConfirmation'"},
   bundle:true,format:'esm',write:false,
 })
-const {planCapacity,seatingArea,inquirySeatingPreference,confirmationInvitation} =
+const {planCapacity,planReservationArrival,seatingArea,inquirySeatingPreference,confirmationInvitation} =
   await import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].contents).toString('base64'))
 const table=(id,seats,roomName)=>({id,name:id,seats,room:roomName,roomName})
 const tables=[
@@ -54,3 +54,10 @@ assert.deepEqual(planCapacity(brutDay,{...booking('Bar',1,'Brut Bar'),seating:'b
 assert.equal(planCapacity(brutDay,booking('Indoor',1,'Brut Bar',['BB1'])).ok,false)
 assert.equal(planCapacity(brutDay,{...booking('Bar',1,'Brut Bar',['L13']),seating:'bar'}).ok,false)
 assert.equal(planCapacity({...brutDay,bookings:existing,config:{...brutDay.config,joinGroups:[firstGroup]}},booking('Nine',9,'Brut Bar')).ok,false)
+
+const threeTop = booking('Three',3,'Main Dining')
+const occupiedBrut = {...booking('Seated',3,'Brut Bar',['L5']),live:true}
+const freeBrutDay = {...brutDay,bookings:[occupiedBrut,{...booking('SeatedMain',4,'Main Dining',['T3']),live:true}]}
+assert.equal(planCapacity(freeBrutDay,threeTop).ok,false)
+assert.deepEqual(planReservationArrival(freeBrutDay,threeTop,true).assignments.Three,['L6'])
+assert.equal(planReservationArrival(freeBrutDay,{...threeTop,tableIds:['G1']},true).ok,false)

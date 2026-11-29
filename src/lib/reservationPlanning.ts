@@ -4,6 +4,12 @@ export function replanReservations(data:CapacityData,candidate?:CapacityBooking,
  return planCapacity(data,candidate,maxNodes,true)
 }
 
+export function planReservationArrival(data:CapacityData,candidate:CapacityBooking,preferRoom=false){
+ const preferred=replanReservations(data,candidate)
+ if(preferred.ok||!preferRoom||!candidate.room||candidate.tableIds.length)return preferred
+ return replanReservations(data,{...candidate,room:''})
+}
+
 export function reservationMoves(data:CapacityData,assignments:Record<string,string[]>){
  return data.bookings.filter(row=>!row.live&&row.tableIds.length&&assignments[row.id]&&
   (row.tableIds.length!==assignments[row.id].length||row.tableIds.some(id=>!assignments[row.id].includes(id))))
