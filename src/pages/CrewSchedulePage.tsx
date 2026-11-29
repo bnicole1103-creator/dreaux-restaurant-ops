@@ -15,7 +15,7 @@ import {loadTenantData} from '../lib/tenant'
 import {calendarToday,validDay,addDays,dateLabel,shiftClock,weekDays} from '../lib/calendarDates'
 import type {CalendarShift} from '../components/CalendarData'
 import './CrewSchedulePage.css'
-const moods=[['ready','✨','Ready to go'],['happy','😊','Feeling good'],['focused','🎯','Focused'],['tired','😴','Low battery'],['need-support','🤝','Could use support']] as const
+const moods=[['ready','✨','Ready to go'],['happy','😊','Feeling good'],['focused','🎯','Focused'],['tired','😴','Low battery'],['need-support','🤝','Could use support'],['energized','⚡','Energized'],['calm','🌿','Calm'],['busy','🔥','In the weeds'],['available','🙋','Available to help'],['celebrating','🎉','Celebrating a win'],['learning','💡','Ready to learn']] as const
 const message=(e:unknown)=>String((e as {message?:string})?.message??e)
 type Crew=CalendarShift&{user_id:string|null;photo:string|null;mood:string|null;thought:string|null;wall_style?:unknown;personal_space?:unknown}
 type Chat={media?:CrewMediaAsset[];personal_space?:unknown;id:string;user_id:string;name:string;photo:string|null;body:string;created_at:string;can_remove:boolean;wall_style?:ChatWallStyle}

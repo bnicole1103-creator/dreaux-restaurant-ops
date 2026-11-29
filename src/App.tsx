@@ -36,6 +36,7 @@ const CocktailTrainingPage=lazy(()=>import('./pages/CocktailTrainingPage').then(
 const InventoryPage=lazy(()=>import('./pages/InventoryPage').then(module=>({default:module.InventoryPage})))
 const GuestFeedbackPage=lazy(()=>import('./pages/GuestFeedbackPage').then(module=>({default:module.GuestFeedbackPage})))
 const GuestFeedbackInbox=lazy(()=>import('./pages/GuestFeedbackInbox').then(module=>({default:module.GuestFeedbackInbox})))
+const WalkinTableOfferPage=lazy(()=>import('./pages/WalkinTableOfferPage').then(module=>({default:module.WalkinTableOfferPage})))
 const WalkInPage=lazy(()=>import('./pages/WalkInPage').then(module=>({default:module.WalkInPage})))
 const SalesCalculatorPage=lazy(()=>import('./pages/SalesCalculatorPage').then(module=>({default:module.SalesCalculatorPage})))
 const SalesTargetsPage=lazy(()=>import('./pages/SalesTargetsPage').then(module=>({default:module.SalesTargetsPage})))
@@ -127,6 +128,8 @@ function AppContent() {
   if (walkinPath === '/privacy' || walkinPath === '/privacy/') return <ReservationPrivacy/>
   if (walkinPath === '/reservation-confirmation' || walkinPath === '/reservation-confirmation/') return <ReservationGuestConfirmation/>
   if (walkinPath.startsWith('/guest-feedback/')) return <PageCanvas><GuestFeedbackPage key={walkinPath} publicKey={walkinPath.slice('/guest-feedback/'.length)} /></PageCanvas>
+
+  if (walkinPath.replace(/\/$/,'') === '/walk-in-table-ready') return <WalkinTableOfferPage key={window.location.hash}/>
 
   if (walkinPath.startsWith('/walk-in/')) return <PageCanvas><WalkInPage key={walkinPath} publicKey={walkinPath.slice('/walk-in/'.length)} /></PageCanvas>
 
