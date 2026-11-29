@@ -22,7 +22,8 @@ function authMessage(error: {code?:string;message:string}) {
 }
 
 export function LoginPage() {
-  const [mode, setMode] = useState<'signin' | 'signup'>(registrationToken() ? 'signup' : 'signin')
+  const [invite] = useState(() => registrationToken())
+  const [mode, setMode] = useState<'signin' | 'signup'>(invite ? 'signup' : 'signin')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -58,6 +59,10 @@ export function LoginPage() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (busy) return
+    if (mode === 'signup' && !invite) {
+      setMessage('Open the staff registration link from Management to create your account.')
+      return
+    }
     setSubmitting(true)
     setMessage('')
 
@@ -67,14 +72,14 @@ export function LoginPage() {
           email: email.trim(),
           password,
           options: {
-            data: { full_name: fullName.trim(), registration_token: registrationToken() },
+            data: { full_name: fullName.trim(), registration_token: invite },
             emailRedirectTo: window.location.origin + '/',
           },
         })
       : await supabase.auth.signInWithPassword({ email: email.trim(), password })
 
     setMessage(result.error ? authMessage(result.error) : (mode === 'signup'
-      ? 'If this address needs confirmation, check your inbox and Junk folder. You can request a new link below.'
+      ? 'If this address needs confirmation, check your inbox and Junk folder. Once confirmed, sign in with this account to submit your location request.'
       : 'Signed in.'))
     } catch (e) {
       setMessage(e instanceof Error ? e.message : 'Could not connect. Please try again.')
@@ -109,7 +114,14 @@ export function LoginPage() {
           {submitting ? <PageWord id="copy.2a91e5d5966d123e.1">{"Working…"}</PageWord> : mode === 'signin' ? <PageWord id="copy.78cce8f742ae8334.1">{"Sign in"}</PageWord> : <PageWord id="copy.121a2c8ec5c45c06.1">{"Create account"}</PageWord>}
         </button>
 
-        <button data-design-block="copy.107e01a56a9ccaf7.1" disabled={busy} type="button" className="text-button" onClick={() => { setMode(mode === 'signin' ? 'signup' : 'signin'); setMessage('') }}>
+        <button data-design-block="copy.107e01a56a9ccaf7.1" disabled={busy} type="button" className="text-button" onClick={() => {
+          if (mode === 'signin' && !invite) {
+            setMessage('Ask Management for the staff registration link. Open it to create your account.')
+            return
+          }
+          setMode(mode === 'signin' ? 'signup' : 'signin')
+          setMessage('')
+        }}>
           {mode === 'signin' ? <PageWord id="copy.738bef181af17873.1">{"Create an account"}</PageWord> : <PageWord id="copy.7793a86aac0872c3.1">{"Already have an account? Sign in"}</PageWord>}
         </button>
 
