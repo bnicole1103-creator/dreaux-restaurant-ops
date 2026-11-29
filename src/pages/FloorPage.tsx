@@ -289,6 +289,8 @@ export function FloorPage() {
     useState<string[]>([])
 
 const [showTablePanel, setShowTablePanel] = useState(false)
+const [tableTransfer, setTableTransfer] = useState<{ sessionId: string; tableId: string }>({ sessionId: '', tableId: '' })
+const [tableTransferError, setTableTransferError] = useState('')
 
   const [showShiftPanel, setShowShiftPanel] = useState(false)
 const [showSeatPanel, setShowSeatPanel] = useState(false)
@@ -1055,6 +1057,32 @@ const [partySize, setPartySize] = useState(1)
     }
   }
 
+  async function transferSeatedParty(session: ActiveTableSession, destination: FloorTable) {
+    setSaving(true)
+    setTableTransferError('')
+    try {
+      const { error } = await supabase.rpc('floor_transfer_seated_party', {
+        p_location_id: locationId,
+        p_session_id: session.id,
+        p_from_table_id: session.primaryTableId,
+        p_to_table_id: destination.id,
+      })
+      if (error) {
+        setTableTransferError(error.message)
+        return
+      }
+      setTableTransfer({ sessionId: '', tableId: '' })
+      setShowTablePanel(false)
+      setActiveRoomId(destination.room_id)
+      setSelectedTableIds([destination.id])
+      await Promise.all([loadTableSessions(activeShiftId), loadReservations(locationId)])
+      notifyReservationsChanged()
+      setFloorNotice(`Party moved to ${destination.table_name}.`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function unseatParty(sessionId: string) {
     const session = activeSessions.find(party => party.id === sessionId)
     if (!session || saving) return false
@@ -1803,7 +1831,7 @@ const [partySize, setPartySize] = useState(1)
       )}
 
       <div className="floor-map-and-guests">
-      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={reservationToday()} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft} assignDisabled={arrangeMode||!!tableAssignmentDraft} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}} canSeat={activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onUnseat={unseatParty} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];const t=tables.find(t=>t.id===p.primaryTableId)??tables.find(t=>t.id===ids[0]);if(t){setSelectedTableIds([t.id]);setActiveRoomId(t.room_id);setShowTablePanel(true)}}}/>}
+      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={reservationToday()} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft} assignDisabled={arrangeMode||!!tableAssignmentDraft} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}} canSeat={activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onUnseat={unseatParty} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];const t=tables.find(t=>t.id===p.primaryTableId)??tables.find(t=>t.id===ids[0]);if(t){setSelectedTableIds([t.id]);setActiveRoomId(t.room_id);setTableTransfer({sessionId:"",tableId:""});setShowTablePanel(true)}}}/>}
       <section className="floor-workspace-panel floor-map-workspace" aria-label="Floor map" tabIndex={-1} ref={assignmentMapRef}>
         {tableAssignmentDraft && <div className="floor-booking-assignment">
           <strong>Assign tables · {tableAssignmentDraft.reservation.guest_name} · {tableAssignmentDraft.reservation.party_size} guests</strong>
@@ -3212,9 +3240,40 @@ const [partySize, setPartySize] = useState(1)
                 </ScreenText></button>
               )}
 
-              <button data-design-block="copy.1d791020f9ee2372.3" disabled><ScreenText id="FloorPage.a9fccabe13d95591">
-                Transfer Table
-              </ScreenText></button>
+              {(() => {
+                const session = tableSession(selectedTable.id)
+                if (!session || !floorAccess.can('floor', 'reservations')) return null
+                const destinations = tables.filter(table =>
+                  table.seat_count >= session.partySize &&
+                  !tableSession(table.id) &&
+                  rooms.some(room => room.id === table.room_id)
+                )
+                const destination = destinations.find(table => table.id === tableTransfer.tableId)
+                if (tableTransfer.sessionId !== session.id) {
+                  return <button type="button" disabled={saving} onClick={() => {
+                    setTableTransferError('')
+                    setTableTransfer({ sessionId: session.id, tableId: '' })
+                  }}>Move seated party</button>
+                }
+                return <div>
+                  <label>Destination table
+                    <select value={destination?.id ?? ''} disabled={saving} onChange={event => {
+                      setTableTransferError('')
+                      setTableTransfer({ sessionId: session.id, tableId: event.target.value })
+                    }}>
+                      <option value="">{destinations.length ? 'Choose a table' : 'No open table fits this party'}</option>
+                      {destinations.map(table => <option key={table.id} value={table.id}>
+                        {rooms.find(room => room.id === table.room_id)?.name} · {table.table_name} · {table.seat_count} seats
+                      </option>)}
+                    </select>
+                  </label>
+                  <button type="button" disabled={saving || !destination} onClick={() => {
+                    if (destination) void transferSeatedParty(session, destination)
+                  }}>Move party</button>
+                  <button type="button" disabled={saving} onClick={() => setTableTransfer({ sessionId: '', tableId: '' })}>Cancel move</button>
+                  {tableTransferError && <p role="alert">{tableTransferError}</p>}
+                </div>
+              })()}
 
               <button data-design-block="copy.4695f7bf27ca451f.1"
                 onClick={() => {
