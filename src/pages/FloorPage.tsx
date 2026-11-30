@@ -1,3 +1,4 @@
+import {shiftClock} from '../lib/calendarDates'
 import {TaskDialog} from '../components/TaskDialog'
 import type { CSSProperties } from 'react'
 import {ClearReservationButton} from '../components/ClearReservationButton'
@@ -831,6 +832,34 @@ const [partySize, setPartySize] = useState(1)
   const activeShift = shifts.find(
     (shift) => shift.id === activeShiftId,
   )
+  const rosterDay=activeShift?.shift_date??serviceDay()
+  const rosterKey=locationId+':'+rosterDay
+  const [legendRoster,setLegendRoster]=useState<{key:string;hours:Record<string,string[]>}>({key:'',hours:{}})
+  useEffect(()=>{
+    if(!locationId)return
+    let live=true
+    async function loadRoster(){
+      const response=await supabase.rpc('crew_room_load',{p_location_id:locationId,p_date:rosterDay,p_before:null})
+      if(!live)return
+      const hours:Record<string,string[]>={}
+      if(!response.error){
+        for(const shift of response.data?.crew??[]){
+          if(!shift.user_id||shift.assigned===false||!Number.isFinite(Date.parse(shift.start)))continue
+          const end=shift.close?'Close':shift.business_decline?'Business decline':Number.isFinite(Date.parse(shift.end))?shiftClock(shift.end):''
+          const window=[shiftClock(shift.start),end].filter(Boolean).join(' – ')
+          const values=hours[shift.user_id]??=[]
+          if(!values.includes(window))values.push(window)
+        }
+      }
+      setLegendRoster({key:rosterKey,hours})
+    }
+    const refresh=()=>{if(document.visibilityState==='visible')void loadRoster()}
+    void loadRoster()
+    window.addEventListener('focus',refresh)
+    window.addEventListener('crew-schedule-changed',refresh)
+    return()=>{live=false;window.removeEventListener('focus',refresh);window.removeEventListener('crew-schedule-changed',refresh)}
+  },[locationId,rosterDay,rosterKey])
+
 
   useEffect(()=>{let live=true;setApprovedSeatGroups([]);setSeatGroupError('');if(!showSeatPanel||!locationId||!activeShift?.shift_date)return;
     void Promise.resolve(supabase.rpc('reservation_capacity_load',{p_location_id:locationId,p_day:activeShift.shift_date})).then(r=>{if(!live)return;if(r.error){setSeatGroupError('Joined-table options could not load. Single-table suggestions remain available.');return}if(r.data?.configured&&Array.isArray(r.data.config?.joinGroups))setApprovedSeatGroups(r.data.config.joinGroups)}).catch(()=>{if(live)setSeatGroupError('Joined-table options could not load. Single-table suggestions remain available.')});return()=>{live=false}
@@ -1894,7 +1923,7 @@ const [partySize, setPartySize] = useState(1)
           onClick={()=>setFitRoom(value=>!value)}>{fitRoom?'Zoom':'Fit'}</button>}
       </div>
        {activeSessions.length>0&&<span className="floor-occupancy-key"><i aria-hidden="true"/>Occupied</span>}
-       {!!serverKeys.length&&<div className="floor-server-legend" aria-label="Server colors">{serverKeys.map(key=>{const assignment=assignments.find(a=>(a.server_id||'guest:'+a.guest_name)===key)!;return <span key={key}><i style={{background:serverSwatch(key)}}/>{assignment.server_id?memberName(assignment.server_id):assignment.guest_name||'Unlinked team member'}</span>})}</div>}
+       {!!serverKeys.length&&<div className="floor-server-legend" aria-label="Server colors">{serverKeys.map(key=>{const assignment=assignments.find(a=>(a.server_id||'guest:'+a.guest_name)===key)!;return <span key={key}><i style={{background:serverSwatch(key)}}/>{assignment.server_id?memberName(assignment.server_id):assignment.guest_name||'Unlinked team member'}{assignment.server_id&&legendRoster.key===rosterKey&&legendRoster.hours[assignment.server_id]?.length>0&&<small>{legendRoster.hours[assignment.server_id].join(' · ')}</small>}</span>})}</div>}
        {/* LIVE FLOOR */}
        <div data-design-block="copy.04d68e17bc6f50c2.1" className="floor-map-scroll" data-fit-room={fitRoom}
         onTouchStart={e=>{suppressTableClick.current=false;swipeStart.current=!arrangeMode&&e.currentTarget.scrollWidth<=e.currentTarget.clientWidth&&e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null}}

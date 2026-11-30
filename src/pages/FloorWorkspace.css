@@ -199,3 +199,5 @@
     padding-inline: 4px;
   }
 }
+
+.floor-server-legend small {margin-inline-start:.2rem;color:var(--app-muted,var(--app-text));}
