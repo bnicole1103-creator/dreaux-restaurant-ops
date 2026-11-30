@@ -1,3 +1,4 @@
+import {missionBadgeStudio,type MissionBadgeData} from '../lib/missionBadges'
 import {QuestBadgeMark} from './QuestBadgeDesigner'
 import {safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
 import { useEffect, useState } from 'react'
@@ -162,15 +163,23 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
     return () => { live = false; clearTimeout(timeout); controller.abort() }
   }, [location, user, day, refresh, posts, quizzes, tasks, sales, allowedGames])
 
+  const [badgeData,setBadgeData]=useState<MissionBadgeData|null>(null)
+  useEffect(()=>{
+    let live=true
+    void missionBadgeStudio(location).then(result=>{if(live)setBadgeData(result)}).catch(()=>{if(live)setBadgeData(null)})
+    return()=>{live=false}
+  },[location,user,refresh])
+  const awardKeys=new Set(badgeData?.awards.map(award=>award.mission_key))
   const enabled = missions.filter(mission => allowed[mission.key])
   const { done, assigned, cleared } = questProgress(enabled.map(mission => data?.[mission.key] ?? unavailable))
-  if (!enabled.length) return null
+  if (!enabled.length && !badgeData?.awards.length && !badgeData?.missions.some(mission=>mission.mission_key.startsWith("custom:")) && !access.manager) return null
 
   return <section className={compact?"crew-quest crew-quest-compact":"crew-quest"} aria-label={compact?"My quest progress":"Shift Quest"} data-cleared={cleared}>
     <header>
       <div><h3>{compact?'My quest progress':'Shift Quest'}</h3><small>{serviceDateLabel(day)}</small></div>
       <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh progress</button>
     </header>
+    {access.manager&&!compact&&<Link to="/settings/mission-badges">Manage mission badges →</Link>}
     <div className="crew-quest-progress">
       {cleared?<QuestBadgeMark design={badge}/>:<Trophy aria-hidden="true" size={22}/>}
       <strong>{cleared ? safeQuestBadge(badge).title : !data ? 'Checking your missions…'
@@ -195,13 +204,15 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
     </> : <ul>
       {enabled.map(({ key, label, icon: Icon, path, action }) => {
         const progress = data?.[key]
+        const missionBadge=badgeData?.missions.find(mission=>mission.mission_key===key)
         return <li key={key} data-state={progress?.state}>
           <Icon size={19} aria-hidden="true"/>
           <div>
-            <strong>{label}</strong>
+            <strong>{missionBadge?.label??label}</strong>
             <small>{progress?.detail ?? 'Checking…'}</small>
             {key === 'challenge' && progress?.state === 'open' && challenge?.focus && <small>{challenge.focus}</small>}
           </div>
+          {progress?.state==='complete'&&missionBadge&&<span className="quest-badge-preview"><QuestBadgeMark design={missionBadge.badge}/>{missionBadge.badge.title}</span>}
           {progress?.state === 'complete' && <span className="crew-quest-check">✓ Done</span>}
           {path && (key==='sales'||progress?.state !== 'complete') && <Link to={path}>{action}</Link>}
           {key === 'challenge' && challenge && progress?.state === 'open' &&
@@ -209,6 +220,19 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
         </li>
       })}
     </ul>}
+    {!compact&&badgeData?.missions.some(mission=>mission.mission_key.startsWith('custom:'))&&<details>
+      <summary>Custom missions</summary>
+      <ul>{badgeData.missions.filter(mission=>mission.mission_key.startsWith('custom:')).map(mission=><li key={mission.mission_key}>
+        <QuestBadgeMark design={mission.badge}/><div><strong>{mission.label}</strong><small>{mission.instructions}</small></div>
+        <small>{awardKeys.has(mission.mission_key)?'Badge earned':'Manager review required'}</small>
+      </li>)}</ul>
+    </details>}
+    {!!badgeData?.awards.length&&<details>
+      <summary>My awarded badges · {badgeData.awards.length}</summary>
+      <ul>{badgeData.awards.map(award=><li key={award.mission_key}><QuestBadgeMark design={award.badge}/>
+        <div><strong>{award.badge.title}</strong><small>{award.reason}</small></div>
+      </li>)}</ul>
+    </details>}
     {game && <TaskDialog title="Daily Challenge" onClose={() => { setGame(null); setRefresh(value => value + 1) }}>
       <RestaurantGamesPage initialGame={game} embedded dailyChallenge/>
     </TaskDialog>}

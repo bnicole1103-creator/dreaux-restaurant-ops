@@ -1,6 +1,6 @@
 import {useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
-import {defaultQuestBadge,questBadgeColors,questBadgeIcons,questBadgeShapes,safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
+import {defaultQuestBadge,questBadgeColors,questBadgeIcons,questIconGroups,questBadgeShapes,safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
 import './QuestBadgeDesigner.css'
 
 export function QuestBadgeMark({design}:{design:unknown}){
@@ -42,7 +42,7 @@ export function QuestBadgeDesigner({location,current}:{location:string;current?:
    <div className="quest-badge-designer-fields">
     <label>Badge name<input value={design.title} maxLength={40} onChange={e=>change({title:e.target.value})}/></label>
     <label>Icon<select value={design.icon} onChange={e=>change({icon:e.target.value as QuestBadgeDesign['icon']})}>
-     {Object.entries(questBadgeIcons).map(([key,[symbol,label]])=><option key={key} value={key}>{symbol} {label}</option>)}
+     {Object.entries(questIconGroups).map(([group,icons])=><optgroup key={group} label={group}>{icons.map(key=><option key={key} value={key}>{questBadgeIcons[key].join(' ')}</option>)}</optgroup>)}
     </select></label>
     <label>Color<select value={design.color} onChange={e=>change({color:e.target.value as QuestBadgeDesign['color']})}>
      {Object.entries(questBadgeColors).map(([key,[,,label]])=><option key={key} value={key}>{label}</option>)}

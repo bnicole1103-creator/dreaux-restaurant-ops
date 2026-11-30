@@ -1,4 +1,7 @@
 export const questBadgeIcons = {
+  martini:['🍸','Martini'], cocktail:['🍹','Cocktail'], whiskey:['🥃','Rocks glass'], wine:['🍷','Wine glass'],
+  dish:['🍽️','Table setting'], tray:['🛎️','Service tray & bell'], plate:['🥘','Entrée'], chef:['🧑‍🍳','Chef'],
+  book:['📚','Menu knowledge'], clipboard:['📋','Checklist'], target:['🎯','Sales goal'], hands:['🤝','Teamwork'],
   trophy: ['🏆', 'Trophy'], crown: ['👑', 'Crown'], fleur: ['⚜️', 'Fleur-de-lis'], medal: ['🏅', 'Medal'],
   star: ['⭐', 'Star'], flame: ['🔥', 'Flame'], cheers: ['🥂', 'Cheers'], snow: ['❄️', 'Snowflake'],
 } as const
@@ -29,3 +32,10 @@ export function safeQuestBadge(value:unknown):QuestBadgeDesign {
     title:typeof design?.title==='string'&&design.title.trim()?Array.from(design.title.trim()).slice(0,40).join(''):defaultQuestBadge.title,
   }
 }
+
+export const questIconGroups = {
+ 'Bar': ['martini','cocktail','whiskey','wine','cheers'],
+ 'Kitchen & Service': ['dish','tray','plate','chef','clipboard'],
+ 'Training & Sales': ['book','target','star','flame'],
+ 'Recognition & Seasonal': ['trophy','crown','fleur','medal','hands','snow'],
+} as const
