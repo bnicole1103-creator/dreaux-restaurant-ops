@@ -53,6 +53,7 @@ const ManagerCloseoutPage=lazy(()=>import('./pages/ManagerCloseoutPage').then(mo
 const PointsPage=lazy(()=>import('./pages/PointsPage').then(module=>({default:module.PointsPage})))
 const ResetPasswordPage=lazy(()=>import('./pages/ResetPasswordPage').then(module=>({default:module.ResetPasswordPage})))
 const LoginPage=lazy(()=>import('./pages/LoginPage').then(module=>({default:module.LoginPage})))
+const MissionBadgeStudioPage=lazy(()=>import('./pages/MissionBadgeStudioPage').then(module=>({default:module.MissionBadgeStudioPage})))
 const DashboardPage=lazy(()=>import('./pages/DashboardPage').then(module=>({default:module.DashboardPage})))
 const ReservationsPage=lazy(()=>import('./pages/ReservationsPage').then(module=>({default:module.ReservationsPage})))
 const FloorPage=lazy(()=>import('./pages/FloorPage').then(module=>({default:module.FloorPage})))
@@ -165,6 +166,7 @@ function AppContent() {
     <SignupGate key={session.user.id} userId={session.user.id}>
     <AppAccessProvider><AppShell session={session}><AppPageAccess>
       <Routes>
+        <Route path="/settings/mission-badges" element={<ManagementOnly><MissionBadgeStudioPage /></ManagementOnly>} />
         <Route path="/settings/staff-view" element={<ManagementOnly gmOnly><StaffViewPage/></ManagementOnly>}/>
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/prepare-day" element={<ManagementOnly><PrepareDayPage /></ManagementOnly>} />
