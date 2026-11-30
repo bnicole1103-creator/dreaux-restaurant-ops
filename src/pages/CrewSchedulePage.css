@@ -12,3 +12,16 @@
 @media(prefers-reduced-motion:no-preference){.crew-week-day,.crew-page button{transition:background-color .15s,box-shadow .15s}.crew-week-day:hover{box-shadow:0 2px 8px #38271d15}}
 
 .crew-week .crew-week-shift strong{white-space:normal;overflow:visible}
+
+.crew-schedule-dropdown {
+  margin-block: 1rem;
+  border: 1px solid var(--app-border, #bbad99);
+  border-radius: 14px;
+}
+.crew-schedule-dropdown > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding: .75rem 1rem;
+  font-weight: 700;
+}
+.crew-schedule-dropdown > .crew-week { margin: 0; }

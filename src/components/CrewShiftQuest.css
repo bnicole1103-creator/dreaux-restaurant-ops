@@ -32,3 +32,36 @@
 .crew-quest[data-cleared="true"] .crew-quest-progress {
   border-color: var(--app-accent, #816028);
 }
+
+.crew-quest-compact .crew-quest-milestones,
+.crew-badge-wall ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: .5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.crew-quest-compact .crew-quest-milestones li,
+.crew-badge-wall li {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  padding: .5rem;
+  border: 1px solid var(--app-border, #bbad99);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.crew-quest-compact .crew-quest-milestones li small { flex-basis: 100%; }
+.crew-quest-compact .crew-quest-milestones li[data-state="complete"] {
+  background: var(--app-accent, #d7b795);
+  color: var(--app-accent-text, #382820);
+}
+.crew-badge-wall {
+  display: grid;
+  gap: .5rem;
+  margin-block: 1rem;
+}
+.crew-badge-wall h3, .crew-badge-wall p { margin: 0; }
+.crew-badge-wall small { display: block; }
+.crew-badge-wall svg { flex-shrink: 0; }
