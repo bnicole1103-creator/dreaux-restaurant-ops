@@ -1,0 +1,27 @@
+.quest-badge-designer {
+  padding: .75rem 1rem;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-card);
+}
+.quest-badge-designer summary { cursor: pointer; font-weight: 700; }
+.quest-badge-designer-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,135px),1fr));
+  gap: .75rem;
+}
+.quest-badge-designer-fields label { display: grid; gap: .3rem; min-width: 0; }
+.quest-badge-designer-fields :is(input,select) { width: 100%; min-width: 0; }
+.quest-badge-preview,.quest-badge-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+.quest-badge-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.8rem;
+  flex-shrink: 0;
+  font-size: 1.25rem;
+  border: 1px solid currentColor;
+}
+.quest-badge-mark[data-shape="medallion"] { border-radius: 50%; }
+.quest-badge-mark[data-shape="shield"] { border-radius: 10% 10% 48% 48%; }
+.quest-badge-mark[data-shape="stamp"] { border: 3px double currentColor; border-radius: 5px; }
