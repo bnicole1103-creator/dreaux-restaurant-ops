@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { taskPositionMatches } from '../lib/workingPositions'
+import { quickTaskRecipientMatches } from '../lib/quickTaskPlan'
 
 type Pick = { id:string; version:number }
-type Template = { id:string; items:string[]; position:string }
+type Template = { id:string; items:string[]; title:string; position:string; assignment_positions?:string[]|null }
 
 export function RosterTaskPicker({ location, position, options, value, onChange }: {
   location:string
@@ -30,7 +30,7 @@ export function RosterTaskPicker({ location, position, options, value, onChange 
   const visible=options.filter(option=>{
     const template=templates[option.id]
     return option.title.toLowerCase().includes(query.trim().toLowerCase())
-      && (showOther||selected.has(option.id)||!template||taskPositionMatches(template.position,position))
+      && (showOther||selected.has(option.id)||!template||quickTaskRecipientMatches(template,position))
   })
   return <details>
     <summary>Task lists · {value.length?value.length+' selected':'Choose lists (optional)'}</summary>
