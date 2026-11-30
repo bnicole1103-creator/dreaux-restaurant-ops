@@ -4,8 +4,8 @@ import {crewMediaBucket,crewMediaTypes,crewMediaAccept,validateCrewFiles,type Cr
 import {responseStyle,bubbleStyle,type ChatWallStyle} from '../lib/chatWallStyle'
 import './CrewChatMedia.css'
 type Draft={id:string;file:File;url:string}
-type Props={location:string;date:string;style:ChatWallStyle;disabled:boolean;nameReady:boolean;onSent:()=>void;onDirty:(v:boolean)=>void;onBusy:(v:boolean)=>void}
-export function CrewChatComposer({location,date,style,disabled,nameReady,onSent,onDirty,onBusy}:Props){
+type Props={location:string;date:string;style:ChatWallStyle;disabled:boolean;nameReady:boolean;questDraft?:{message:string}|null;onSent:()=>void;onDirty:(v:boolean)=>void;onBusy:(v:boolean)=>void}
+export function CrewChatComposer({location,date,style,disabled,nameReady,questDraft,onSent,onDirty,onBusy}:Props){
  const [body,setBody]=useState(''),[files,setFiles]=useState<Draft[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState('')
  const input=useRef<HTMLInputElement>(null),box=useRef<HTMLTextAreaElement>(null),lock=useRef(false),alive=useRef(true),draftFiles=useRef<Draft[]>([]),callbacks=useRef({onSent,onDirty,onBusy})
  callbacks.current={onSent,onDirty,onBusy};draftFiles.current=files
@@ -13,6 +13,23 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,onSent,
  async function cleanup(paths:string[]){if(paths.length)try{await supabase.storage.from(crewMediaBucket).remove(paths)}catch{/* Linked, sent media stays protected by storage policy. */}}
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;for(const f of draftFiles.current)URL.revokeObjectURL(f.url);void cleanup([...(attempt.current?.paths.values()??[])]);callbacks.current.onDirty(false);callbacks.current.onBusy(false)}},[])
  useEffect(()=>{callbacks.current.onDirty(!!body.trim()||files.length>0)},[body,files])
+ useEffect(()=>{
+  if(!questDraft||lock.current)return
+  const frame=requestAnimationFrame(()=>{
+   const element=box.current
+   if(!element||lock.current)return
+   const prior=element.value
+   if(!prior.includes(questDraft.message)){
+    const next=prior.trim()?prior+'\n'+questDraft.message:questDraft.message
+    if(next.length<=2000){setBody(next);setError('')}
+    else setError('Shorten your draft to add the Shift Quest badge.')
+   }
+   element.scrollIntoView({block:'center',behavior:'auto'})
+   element.focus({preventScroll:true})
+  })
+  return()=>cancelAnimationFrame(frame)
+ },[questDraft])
+
  function addFiles(selected:File[]){try{validateCrewFiles(selected,files.length);setFiles(v=>[...v,...selected.map(file=>({id:crypto.randomUUID(),file,url:URL.createObjectURL(file)}))]);setError('')}catch(e){setError(String((e as Error).message))}}
  function emoji(value:string){const start=box.current?.selectionStart??body.length,end=box.current?.selectionEnd??body.length;const next=body.slice(0,start)+value+body.slice(end);if(next.length>2000)return;setBody(next);requestAnimationFrame(()=>{box.current?.focus();box.current?.setSelectionRange(start+value.length,start+value.length)})}
  async function send(){
