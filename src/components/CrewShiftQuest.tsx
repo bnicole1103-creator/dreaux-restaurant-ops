@@ -1,0 +1,201 @@
+import { useEffect, useState } from 'react'
+import { BookOpen, ClipboardCheck, Flag, Gamepad2, Target, Trophy } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { useAppAccess } from './AppAccess'
+import { TaskDialog } from './TaskDialog'
+import { RestaurantGamesPage } from '../pages/RestaurantGamesPage'
+import { gameCatalog, type GameId } from '../lib/extraRestaurantGames'
+import { loadHomeFeed } from '../lib/homeFeed'
+import { salesMoney } from '../lib/salesTargets'
+import { nextServiceBoundary, serviceDateLabel, serviceDay } from '../lib/serviceDay'
+import { missionProgress, questProgress, taskMission, type MissionProgress } from '../lib/shiftQuest'
+import { supabase } from '../lib/supabase'
+import './CrewShiftQuest.css'
+
+const missions = [
+  { key: 'preshift', label: 'Pre-shift', icon: BookOpen, path: '/preshift/feed', action: 'Read posts' },
+  { key: 'quiz', label: 'Daily quiz', icon: Flag, path: '/quizzes', action: 'Open quizzes' },
+  { key: 'tasks', label: 'Task lists', icon: ClipboardCheck, path: '/tasks', action: 'Open my lists' },
+  { key: 'sales', label: 'Sales target', icon: Target, path: '/sales-targets', action: 'Plan my sales' },
+  { key: 'challenge', label: 'Daily challenge', icon: Gamepad2, path: null, action: 'Play challenge' },
+] as const
+
+type MissionKey = (typeof missions)[number]['key']
+type Challenge = { id: string; game_id: GameId; focus?: string }
+type QuestData = Partial<Record<MissionKey, MissionProgress>>
+const unavailable: MissionProgress = { state: 'unavailable', detail: 'Couldn’t check progress' }
+
+export function CrewShiftQuest({ location, user, canShare, onShare }: {
+  location: string
+  user: string
+  canShare: boolean
+  onShare: (message: string) => void
+}) {
+  const access = useAppAccess()
+  const [day, setDay] = useState(serviceDay)
+  const [data, setData] = useState<QuestData | null>(null)
+  const [challenge, setChallenge] = useState<Challenge | null>(null)
+  const [game, setGame] = useState<GameId | null>(null)
+  const [refresh, setRefresh] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const posts = access.can('posts', 'feed')
+  const quizzes = access.can('quizzes', 'published')
+  const tasks = access.can('tasks', 'mine')
+  const sales = access.can('home', 'targets') && access.can('closeout', 'staff')
+  const allowedGames = gameCatalog.filter(g => g[3] === 'floor'
+    ? access.can('floor', 'sections')
+    : access.can('training', g[3])).map(g => g[0]).join(',')
+  const allowed = { preshift: posts, quiz: quizzes, tasks, sales, challenge: !!allowedGames }
+
+  useEffect(() => {
+    const update = () => {
+      if (document.visibilityState !== 'visible') return
+      setDay(serviceDay())
+      setRefresh(value => value + 1)
+    }
+    const timer = setInterval(update, 60000)
+    const rollover = setTimeout(update, Math.max(0, nextServiceBoundary() - Date.now()) + 100)
+    window.addEventListener('focus', update)
+    window.addEventListener('prepare-day-released', update)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      clearInterval(timer)
+      clearTimeout(rollover)
+      window.removeEventListener('focus', update)
+      window.removeEventListener('prepare-day-released', update)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [day])
+
+  useEffect(() => {
+    setData(null)
+    setChallenge(null)
+  }, [location, user, day])
+
+  useEffect(() => {
+    if (!user) return
+    let live = true
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 20000)
+    const locationArg = { p_location_id: location }
+    const dateArg = { ...locationArg, p_date: day }
+    setLoading(true)
+    async function read<T>(name: string, args: Record<string, unknown>): Promise<T> {
+      const { data, error } = await supabase.rpc(name, args).abortSignal(controller.signal)
+      if (error) throw error
+      return data as T
+    }
+    const jobs: Promise<[MissionKey, MissionProgress]>[] = []
+    function check(key: MissionKey, load: () => Promise<MissionProgress>) {
+      jobs.push(load().then(value => [key, value], () => [key, unavailable]))
+    }
+
+    if (posts) check('preshift', async () => {
+      const result = await loadHomeFeed(location, refresh)
+      if (result.error) throw result.error
+      const feed = result.data?.posts as {id: string; shift_date: string}[]
+      if (!Array.isArray(feed) || feed.length >= 1000) throw Error('Feed unavailable')
+      const today = feed.filter(post => post.shift_date === day)
+      if (today.length > 30) throw Error('Feed too large to check')
+      const views = await Promise.all(today.map(post => read<{
+        required: boolean; applies_to_me?: boolean; credited_ms?: number; visible_ms?: number
+      }>('preshift_minute_status', { ...locationArg, p_post_id: post.id })))
+      const complete = views.filter(view => (view.required && view.applies_to_me !== false
+        ? view.credited_ms ?? view.visible_ms ?? 0 : view.visible_ms ?? 0) >= 60000)
+      return missionProgress(complete.length, today.length, 'No pre-shift posted', 'posts viewed for one minute')
+    })
+
+    if (quizzes) check('quiz', async () => {
+      const result = await read<{quizzes: {result: unknown}[]}>('quiz_staff_day_v2', dateArg)
+      return missionProgress(result.quizzes.filter(row => row.result != null).length, result.quizzes.length,
+        'No quiz published', 'quizzes submitted')
+    })
+
+    if (tasks) check('tasks', async () => taskMission(await read('staff_tasks_day', {
+      ...locationArg, p_day: day, p_team: false,
+    })))
+
+    if (sales) check('sales', async () => {
+      const goal = await read<{ready: boolean; individual_target?: number | null}>('my_home_sales_targets', dateArg)
+      const target = Number(goal.individual_target)
+      if (!goal.ready || !Number.isFinite(target) || target <= 0) {
+        return { state: 'unassigned', detail: 'No personal target assigned' }
+      }
+      const profile = await read<{closeouts: {sales: number | null}[]}>('team_employee_profile', {
+        ...locationArg, p_user_id: user, p_start: day, p_end: day,
+      })
+      const recorded = profile.closeouts.reduce((sum, row) => sum + Math.round(Number(row.sales ?? 0) * 100), 0)
+      const hit = recorded >= Math.round(target * 100)
+      return { state: hit ? 'complete' : 'open', detail: profile.closeouts.length
+        ? `${salesMoney(recorded / 100)} / ${salesMoney(target)} from submitted closeouts`
+        : `Goal ${salesMoney(target)} · awaiting closeout` }
+    })
+
+    if (allowedGames) check('challenge', async () => {
+      const following = new Date(day + 'T12:00:00Z')
+      following.setUTCDate(following.getUTCDate() + 1)
+      const [assigned, history] = await Promise.all([
+        read<{active: Challenge | null}>('restaurant_daily_challenge_load', locationArg),
+        read<{rows: {source: string; completed_at: string}[]}>('restaurant_game_results_load', {
+          ...locationArg, p_user_id: user, p_from: day, p_to: following.toISOString().slice(0, 10),
+        }),
+      ])
+      const active = assigned.active && allowedGames.split(',').includes(assigned.active.game_id)
+        ? assigned.active : null
+      if (live) setChallenge(active)
+      const played = history.rows.some(row => row.source === 'daily_challenge' && serviceDay(new Date(row.completed_at)) === day)
+      if (played) return { state: 'complete', detail: 'Challenge round saved' }
+      return active ? { state: 'open', detail: gameCatalog.find(g => g[0] === active.game_id)?.[2] ?? 'Challenge open' }
+        : { state: 'unassigned', detail: 'No active challenge' }
+    })
+
+    void Promise.all(jobs).then(entries => {
+      if (live) {
+        setData(Object.fromEntries(entries))
+        setLoading(false)
+      }
+    }).finally(() => clearTimeout(timeout))
+    return () => { live = false; clearTimeout(timeout); controller.abort() }
+  }, [location, user, day, refresh, posts, quizzes, tasks, sales, allowedGames])
+
+  const enabled = missions.filter(mission => allowed[mission.key])
+  const { done, assigned, cleared } = questProgress(enabled.map(mission => data?.[mission.key] ?? unavailable))
+  if (!enabled.length) return null
+
+  return <section className="crew-quest" aria-label="Shift Quest" data-cleared={cleared}>
+    <header>
+      <div><h3>Shift Quest</h3><small>{serviceDateLabel(day)}</small></div>
+      <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh progress</button>
+    </header>
+    <div className="crew-quest-progress">
+      <Trophy aria-hidden="true" size={22}/>
+      <strong>{cleared ? 'Shift Quest cleared!' : !data ? 'Checking your missions…'
+        : assigned > 0 ? `${done} / ${assigned} missions complete`
+        : enabled.some(mission => data[mission.key]?.state === 'unavailable') ? 'Progress unavailable'
+        : 'No missions assigned yet'}</strong>
+      {assigned > 0 && <progress aria-label="Missions completed" max={assigned} value={done}/>}
+      {cleared && canShare && <button type="button" disabled={loading}
+        onClick={() => onShare('🏆 I cleared my Shift Quest!')}>Share badge</button>}
+    </div>
+    <ul>
+      {enabled.map(({ key, label, icon: Icon, path, action }) => {
+        const progress = data?.[key]
+        return <li key={key} data-state={progress?.state}>
+          <Icon size={19} aria-hidden="true"/>
+          <div>
+            <strong>{label}</strong>
+            <small>{progress?.detail ?? 'Checking…'}</small>
+            {key === 'challenge' && progress?.state === 'open' && challenge?.focus && <small>{challenge.focus}</small>}
+          </div>
+          {progress?.state === 'complete' && <span className="crew-quest-check">✓ Done</span>}
+          {path && progress?.state !== 'complete' && <Link to={path}>{action}</Link>}
+          {key === 'challenge' && challenge && progress?.state === 'open' &&
+            <button type="button" onClick={() => setGame(challenge.game_id)}>{action}</button>}
+        </li>
+      })}
+    </ul>
+    {game && <TaskDialog title="Daily Challenge" onClose={() => { setGame(null); setRefresh(value => value + 1) }}>
+      <RestaurantGamesPage initialGame={game} embedded dailyChallenge/>
+    </TaskDialog>}
+  </section>
+}
