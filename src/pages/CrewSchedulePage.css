@@ -25,3 +25,7 @@
   font-weight: 700;
 }
 .crew-schedule-dropdown > .crew-week { margin: 0; }
+
+.crew-week-preview {display:flex;gap:.5rem;overflow-x:auto;padding:.25rem 0;}
+.crew-week-preview button {display:grid;gap:.2rem;min-width:6rem;min-height:44px;flex:1;}
+.crew-week-preview button[aria-pressed=true] {border-color:var(--app-accent);background:var(--app-background);}
