@@ -42,5 +42,18 @@ try {
  const occupied={...crowded,bookings:[...crowded.bookings,booking('seated',['A'],100,1000,{live:true})]}
  assert.ok(liveSeatingOptions(occupied,2).options.every(row=>!row.ids.includes('A')),'never offer occupied tables as a fallback')
  assert.equal(liveSeatingOptions(data,50).options.length,0,'no fallback for an oversized arriving party')
- console.log('Reservation replanning checks passed (17 cases).')
+ const largeParties={
+  ...data,
+  tables:[table('L7',6,'Brut Bar'),table('L8',6,'Brut Bar'),table('L11',9,'Brut Bar'),table('L12',9,'Brut Bar'),table('H',10,'High-top')],
+  config:{...data.config,joinGroups:[['L7','L8'],['L11','L12']]},
+  bookings:[booking('12-top',['L7','L8'],200,290,{party:12,room:'Brut Bar'}),booking('18-top',[],200,290,{party:18,room:'Brut Bar'})],
+ }
+ const highTop=booking('candidate',[],260,350,{party:10,room:'High-top'})
+ const existingPlan=replanReservations(largeParties)
+ assert.equal(existingPlan.ok,true)
+ assert.deepEqual(existingPlan.assignments['18-top'],['L11','L12'])
+ assert.deepEqual(existingPlan.assignments['12-top'],['L7','L8'])
+ assert.deepEqual(replanReservations(largeParties,highTop).assignments.candidate,['H'])
+ assert.equal(replanReservations({...largeParties,config:{...largeParties.config,joinGroups:[['L7','L8'],['L7','L11','L12']]}}).ok,false,'existing parties cannot share tables in different approved combinations')
+ console.log('Reservation replanning checks passed (including overlapping large parties).')
 } finally {rmSync(temp,{recursive:true,force:true})}
