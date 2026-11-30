@@ -1,4 +1,4 @@
-import {backgroundPresets,backgroundPatterns,backgroundSettings,backgroundImage} from '../lib/themeBackgrounds'
+import {backgroundInks,backgroundPresets,backgroundPatterns,backgroundSettings,backgroundImage} from '../lib/themeBackgrounds'
 import {decalBank,decalGroups,decalValues,decalSvg,type DecalSettings} from '../lib/decals'
 import {useState} from 'react'
 import './DecalControls.css'
@@ -6,7 +6,7 @@ export function DecalControls({value,onChange,color='#795232',fallback,backgroun
  const [group,setGroup]=useState('Botanical'),[collection,setCollection]=useState('Cocktail Lounge');const d=decalValues(value),bg=backgroundSettings(value)
  return <section className="decal-controls">
 <section className="background-studio" aria-label="Background themes">
-<h3>Background Studio</h3><p>Choose a background print, then adjust its details. These settings work in the app, calendar, and theme generator. Save in the surrounding editor to apply.</p>
+<h3>Background Studio</h3>
 <label>Background collection<select value={collection} onChange={e=>setCollection(e.target.value)}>{[...new Set(backgroundPresets.map(p=>p.collection))].map(c=><option key={c}>{c}</option>)}</select></label>
 <div className="background-preset-grid">{backgroundPresets.filter(p=>p.collection===collection).map(p=><button type="button" key={p.name} aria-label={"Use "+p.name+" background"} aria-pressed={Object.entries(p.details).every(([key,v])=>bg[key as keyof typeof bg]===v)} onClick={()=>onChange(p.details)}><span className="background-preset-art" style={{backgroundImage:backgroundImage({...p.details,backgroundOpacity:.25},fallback),backgroundSize:"130px"}}/><strong>{p.name}</strong></button>)}</div>
 <div className="decal-fields"><label>Background pattern<select value={bg.backgroundPattern} onChange={e=>onChange({backgroundPattern:e.target.value as DecalSettings["backgroundPattern"]})}>{backgroundPatterns.map(p=><option key={p} value={p}>{({none:"No background print",scatter:"Scattered illustrations",grid:"Spaced emblems",diagonal:"Diagonal illustrations",pinstripe:"Club pinstripes",dots:"Pearl dots",checker:"Café checks",scallop:"Riviera scallops"})[p]}</option>)}</select></label>
@@ -15,7 +15,12 @@ export function DecalControls({value,onChange,color='#795232',fallback,backgroun
 <label>Background opacity · {Math.round(bg.backgroundOpacity*100)}%<input type="range" min="0" max="100" value={Math.round(bg.backgroundOpacity*100)} onChange={e=>onChange({backgroundOpacity:Number(e.target.value)/100})}/></label>
 <label>Pattern scale · {bg.backgroundScale}px<input type="range" min="80" max="360" step="10" value={bg.backgroundScale} onChange={e=>onChange({backgroundScale:Number(e.target.value)})}/></label>
 <label>Rotation · {bg.backgroundRotation}°<input type="range" min="-45" max="45" value={bg.backgroundRotation} onChange={e=>onChange({backgroundRotation:Number(e.target.value)})}/></label></div>
-<div className="background-live-preview" style={{backgroundImage:backgroundImage(bg,fallback),backgroundSize:bg.backgroundScale+"px"}}><span>LIVE BACKGROUND PREVIEW</span><div><strong>Your content stays clear.</strong><p>Decorate the canvas. Keep cards and controls readable.</p></div></div>
+<fieldset className="background-ink-swatches">
+<legend>Background ink palette</legend>
+{Object.entries(backgroundInks).map(([name,hex])=><button key={name} type="button" aria-pressed={bg.backgroundColor.toLowerCase()===hex} onClick={()=>onChange({backgroundColor:hex})}>
+<span style={{backgroundColor:hex}} aria-hidden="true"/>{name}</button>)}
+</fieldset>
+<div className="background-live-preview" style={{backgroundImage:backgroundImage(bg,fallback),backgroundSize:bg.backgroundScale+"px"}}><span>Background preview</span><div><strong>Sample content</strong></div></div>
 <button type="button" onClick={()=>onChange({backgroundPattern:"none"})}>Remove background print</button>
 </section>{!backgroundOnly&&<><h3>Heading decals & decoration</h3><p>Choose linework, celebratory details or seasonal art. These decorations sit above the content and never block buttons.</p><div className="decal-fields"><label>Decal collection<select value={group} onChange={e=>setGroup(e.target.value)}>{decalGroups.map(g=><option key={g}>{g}</option>)}</select></label><label>Arrangement<select value={d.decalPlacement} onChange={e=>onChange({decalPlacement:e.target.value as DecalSettings['decalPlacement']})}><option value="corners">Paired corners</option><option value="garland">Garland</option><option value="center">Centered emblem</option><option value="off">Hide decoration</option></select></label><label>Size · {d.decalSize}<input type="range" min="24" max="160" value={d.decalSize} onChange={e=>onChange({decalSize:Number(e.target.value)})}/></label><label>Opacity · {Math.round(d.decalOpacity*100)}%<input type="range" min="5" max="100" value={Math.round(d.decalOpacity*100)} onChange={e=>onChange({decalOpacity:Number(e.target.value)/100})}/></label></div><div className="decal-gallery"><button type="button" aria-pressed={d.decal==='theme'} onClick={()=>onChange({decal:'theme',decalPlacement:d.decalPlacement==='off'?'corners':d.decalPlacement})}>Match theme</button><button type="button" aria-pressed={d.decal==='none'} onClick={()=>onChange({decal:'none'})}>No decal</button>{decalBank.filter(i=>i.category===group).map(item=><button key={item.id} type="button" aria-pressed={d.decal===item.id} onClick={()=>onChange({decal:item.id,decalPlacement:d.decalPlacement==='off'?'corners':d.decalPlacement})}><img src={'data:image/svg+xml,'+encodeURIComponent(decalSvg(item.id,color,fallback)??'')} alt=""/><span>{item.label}</span></button>)}</div></>}</section>
 }

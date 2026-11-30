@@ -1,9 +1,16 @@
 import {safeBackground,wallpaperStyle} from './themeBackgrounds'
 import type {DecalSettings} from './decals'
 import {appFonts} from './appearance'
-export const chatFonts=appFonts
-export const chatInk={espresso:'#3b241b',berry:'#7a2148',plum:'#5d3270',navy:'#1d466b',teal:'#12605b',rust:'#9a3c16',forest:'#356025',black:'#191919'} as const
-export const chatPaper={cream:'#fff7ed',rose:'#ffe7ed',lavender:'#eee7ff',sky:'#e5f3ff',mint:'#e4f5e9',gold:'#fff1c9'} as const
+export const chatFonts={
+ ...appFonts,
+ bookman:{label:'Bookman',css:'"Bookman Old Style", "URW Bookman", Georgia, serif'},
+ didot:{label:'Didot',css:'Didot, "Bodoni MT", "Times New Roman", serif'},
+ garamond:{label:'Garamond',css:'Garamond, "Hoefler Text", "Palatino Linotype", serif'},
+ humanist:{label:'Humanist sans',css:'"Gill Sans", "Trebuchet MS", sans-serif'},
+ typewriter:{label:'Typewriter',css:'"American Typewriter", "Courier New", monospace'},
+} as const
+export const chatInk={espresso:'#3b241b',berry:'#7a2148',plum:'#5d3270',navy:'#1d466b',teal:'#12605b',rust:'#9a3c16',forest:'#356025',black:'#191919', cocoa:'#563527', burgundy:'#69223a', orchid:'#653783', indigo:'#333d7a', jade:'#17584a', copper:'#85442c', slate:'#374452', olive:'#4e582d'} as const
+export const chatPaper={cream:'#fff7ed',rose:'#ffe7ed',lavender:'#eee7ff',sky:'#e5f3ff',mint:'#e4f5e9',gold:'#fff1c9', linen:'#f3e9db', peach:'#ffdfd0', blush:'#f6cfde', lilac:'#e5d9f4', periwinkle:'#dce2ff', ice:'#def2f4', sage:'#dfebd9', silver:'#edf0f4'} as const
 export const wallPatterns={plain:'Solid',dots:'Polka dots',stripes:'Stripes',glow:'Gradient glow',confetti:'Confetti'} as const
 export type ChatWallStyle={profile_background?:DecalSettings;chat_background?:DecalSettings;name_font:keyof typeof chatFonts;name_color:keyof typeof chatInk;message_font:keyof typeof chatFonts;message_color:keyof typeof chatInk;bubble_color:keyof typeof chatPaper;profile_color:keyof typeof chatPaper;profile_pattern:keyof typeof wallPatterns;chat_pattern:keyof typeof wallPatterns}
 export const defaultChatStyle:ChatWallStyle={name_font:'system',name_color:'espresso',message_font:'system',message_color:'espresso',bubble_color:'cream',profile_color:'cream',profile_pattern:'plain',chat_pattern:'plain',profile_background:undefined,chat_background:undefined}
