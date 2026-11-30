@@ -1,5 +1,15 @@
+import {appFonts,decorativeFonts} from './appearance'
 import {calendarLook,type CalendarLook} from './calendarLook'
 import type { CSSProperties } from 'react'
+export const postFonts={
+  ...appFonts,
+  ...decorativeFonts,
+  marquee:{label:'Marquee',css:'Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif'},
+  palatino:{label:'Palatino',css:'Palatino, "Palatino Linotype", "Book Antiqua", Georgia, serif'},
+  signpainter:{label:'Sign Painter',css:'"SignPainter", "Brush Script MT", "Dancing Script", cursive'},
+  casual:{label:'Casual sans',css:'Verdana, Geneva, sans-serif'},
+} as const
+export type PostFontName=keyof typeof postFonts
 export const postColors = {
   brown: { label: 'Espresso brown', ink: '#493024', tint: '#eee1d5' },
   tan: { label: 'Warm tan', ink: '#795232', tint: '#f5eadc' },
