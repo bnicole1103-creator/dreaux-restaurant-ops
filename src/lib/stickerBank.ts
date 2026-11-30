@@ -8,6 +8,36 @@ export const stickerBank=[
  ['sun','☀️','Summer','Sun'],['lemon','🍋','Summer','Lemon'],['palm','🌴','Summer','Palm'],['watermelon','🍉','Summer','Watermelon'],
  ['sparkle','✨','Everyday','Sparkles'],['cocktail','🍸','Everyday','Cocktail'],['cheers','🥂','Everyday','Cheers'],['star','⭐','Everyday','Star'],['music','🎶','Everyday','Music'],['party','🎉','Everyday','Party']
 ] as const
+export const wallpaperStickers = [
+ ['trumpet','🎺','New Orleans','Brass trumpet'],
+ ['saxophone','🎷','New Orleans','Jazz saxophone'],
+ ['parade','🥁','New Orleans','Parade drum'],
+ ['coffee','☕','Food & Drink','Coffee cup'],
+ ['croissant','🥐','Food & Drink','Croissant'],
+ ['cherries','🍒','Food & Drink','Cocktail cherries'],
+ ['shrimp','🍤','Food & Drink','Crispy shrimp'],
+ ['cloche','🍽️','Food & Drink','Dinner setting'],
+ ['mirrorball','🪩','Night Out','Disco ball'],
+ ['microphone','🎤','Night Out','Microphone'],
+ ['gem','💎','Night Out','Diamond'],
+ ['crescent','🌙','Night Out','Crescent moon'],
+ ['trophy','🏆','Crew Wins','Trophy'],
+ ['ribbon-medal','🏅','Crew Wins','Gold medal'],
+ ['fire','🔥','Crew Wins','Flame'],
+ ['handshake','🤝','Crew Wins','Handshake'],
+ ['gingerbread','🍪','Holidays','Holiday cookie'],
+ ['santa','🎅','Holidays','Santa'],
+ ['reindeer','🦌','Holidays','Reindeer'],
+ ['sleigh','🛷','Holidays','Sleigh'],
+ ['scarf','🧣','Holidays','Winter scarf'],
+ ['skates','⛸️','Holidays','Ice skate'],
+ ['candlelight','🕯️','Holidays','Candlelight'],
+ ['menorah','🕎','Holidays','Hanukkah menorah'],
+ ['fireworks','🎆','Holidays','New Year’s fireworks'],
+ ['midnight','🕛','Holidays','Midnight countdown'],
+] as const
+export const personalStickerBank=[...stickerBank,...wallpaperStickers] as const
+export type PersonalStickerId=typeof personalStickerBank[number][0]
 export type StickerId=typeof stickerBank[number][0]
 export type DecorationSticker={key:string;id:StickerId;size:number;rotation:number;spot:'left'|'banner'|'right'|'free';page?:string;x?:number;y?:number;opacity?:number;layer?:'front'|'back'}
 export type Decorations={enabled:boolean;items:DecorationSticker[]}

@@ -1,3 +1,5 @@
+import {QuestBadgeMark} from './QuestBadgeDesigner'
+import {safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
 import { useEffect, useState } from 'react'
 import { BookOpen, ClipboardCheck, Flag, Gamepad2, Target, Trophy } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -25,9 +27,10 @@ type Challenge = { id: string; game_id: GameId; focus?: string }
 type QuestData = Partial<Record<MissionKey, MissionProgress>>
 const unavailable: MissionProgress = { state: 'unavailable', detail: 'Couldn’t check progress' }
 
-export function CrewShiftQuest({ location, user, canShare, onShare, compact = false }: {
+export function CrewShiftQuest({ location, user, canShare, onShare, badge, compact = false }: {
   location: string
   user: string
+  badge?: QuestBadgeDesign
   compact?: boolean
   canShare: boolean
   onShare: (message: string) => void
@@ -169,8 +172,8 @@ export function CrewShiftQuest({ location, user, canShare, onShare, compact = fa
       <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh progress</button>
     </header>
     <div className="crew-quest-progress">
-      <Trophy aria-hidden="true" size={22}/>
-      <strong>{cleared ? 'Shift Quest cleared!' : !data ? 'Checking your missions…'
+      {cleared?<QuestBadgeMark design={badge}/>:<Trophy aria-hidden="true" size={22}/>}
+      <strong>{cleared ? safeQuestBadge(badge).title : !data ? 'Checking your missions…'
         : assigned > 0 ? `${done} / ${assigned} missions complete`
         : enabled.some(mission => data[mission.key]?.state === 'unavailable') ? 'Progress unavailable'
         : 'No missions assigned yet'}</strong>

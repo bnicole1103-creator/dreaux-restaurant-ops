@@ -7,7 +7,7 @@ import {CrewChatComposer} from '../components/CrewChatComposer'
 import {CrewMessageMedia} from '../components/CrewMessageMedia'
 import type {CrewMediaAsset} from '../lib/crewMedia'
 import {PersonalDecor,PersonalSpaceEditor} from '../components/PersonalSpace'
-import {personalSpaceStyle} from '../lib/personalSpace'
+import {personalSpaceStyle,safePersonalConfig} from '../lib/personalSpace'
 import {TeamProfileName} from '../components/TeamProfileName'
 import {CrewScheduleTools} from '../components/CrewScheduleTools'
 import {ChatWallStyleEditor} from '../components/ChatWallStyleEditor'
@@ -90,7 +90,7 @@ function CrewRoom({location,date,onDate,fullSchedule,onScheduleToggle}:{location
  </>}
  {data&&(data.can_crew||data.can_chat)&&<section data-design-block="schedule.crew.chat" data-layout-item="true" data-layout-label="Crew chat and daily crew" className="crew-wall" id="crew-chat" aria-label="Staff chat and daily crew"><div className="crew-heading"><h2>Staff chat <span className="crew-room-count">{people.length} in the crew</span></h2>{data.can_crew&&<button type="button" disabled={syncing||busy} onClick={()=>void sync()}>{syncing?'Refreshing…':'Refresh 7shifts'}</button>}</div>
  {(syncError||data.schedule_error)&&<p role="alert">{syncError||data.schedule_error}</p>}<p className="crew-meta"><span className="crew-room-dot" aria-hidden="true"/> Shift room · {dateLabel(date,true)} · Updates every 8 seconds</p>
- {data.can_chat&&(date===calendarToday()||date===serviceDay())&&data.me&&<CrewShiftQuest compact key={data.me} location={location} user={data.me}
+ {data.can_chat&&(date===calendarToday()||date===serviceDay())&&data.me&&<CrewShiftQuest compact key={data.me} location={location} user={data.me} badge={safePersonalConfig(data.my_personal_space).questBadge}
   canShare={data.can_chat&&data.chat_name_ready!==false&&!busy} onShare={message=>setQuestDraft({message})}/>}
  {data.can_chat&&<CrewBadgeWall key={location+date} location={location} date={date} revision={badgeRefresh}/>}
  {data.can_chat&&<div className="crew-chat-pages">{before&&<button type="button" onClick={()=>setBefore(null)}>Back to latest</button>}{data.has_older&&<button type="button" onClick={()=>setBefore(data.messages[0]?.id??null)}>Older messages</button>}</div>}

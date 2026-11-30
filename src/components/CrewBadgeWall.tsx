@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Trophy } from 'lucide-react'
+import {QuestBadgeMark} from './QuestBadgeDesigner'
+import {safeQuestBadge} from '../lib/questBadgeDesign'
 import { supabase } from '../lib/supabase'
 
-type Badge = { user_id: string; name: string; shared_at: string }
+type Badge = { user_id: string; name: string; shared_at: string; design?:unknown }
 
 export function CrewBadgeWall({location,date,revision}: {location:string;date:string;revision:number}) {
   const [badges,setBadges] = useState<Badge[] | null>(null)
@@ -46,8 +47,8 @@ export function CrewBadgeWall({location,date,revision}: {location:string;date:st
     {error?<p role="alert">Couldn’t load shared badges. <button type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>
       :badges===null?<p role="status">Loading shared badges…</p>
       :badges.length===0?<p>No Shift Quest badges shared for this day yet.</p>
-      :<ul>{badges.map(badge=><li key={badge.user_id}><Trophy aria-hidden="true" size={22}/>
-        <div><strong>{badge.name}</strong><small>Shift Quest cleared · Shared in chat</small></div>
+      :<ul>{badges.map(badge=><li key={badge.user_id}><QuestBadgeMark design={badge.design}/>
+        <div><strong>{badge.name}</strong><small>{safeQuestBadge(badge.design).title} · Shared in chat</small></div>
       </li>)}</ul>}
   </section>
 }
