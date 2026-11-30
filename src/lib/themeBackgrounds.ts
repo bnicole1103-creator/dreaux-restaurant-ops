@@ -28,14 +28,35 @@ export function backgroundImage(value:DecalSettings,fallback?:string):string {
 }
 export type BackgroundPreset={name:string;collection:string;details:DecalSettings}
 const recipe=(name:string,collection:string,backgroundDecal:string,backgroundColor:string,backgroundPattern:NonNullable<DecalSettings['backgroundPattern']>='scatter',backgroundOpacity=.16,backgroundScale=220):BackgroundPreset=>({name,collection,details:{backgroundDecal,backgroundColor,backgroundPattern,backgroundOpacity,backgroundScale,backgroundRotation:0}})
+export const backgroundInks={
+ 'Antique gold':'#9b7340', 'Espresso':'#4e3429', 'Black cherry':'#803451', 'Dusty rose':'#ad6980',
+ 'Royal purple':'#694688', 'Deep indigo':'#405281', 'Bayou teal':'#367577', 'Garden green':'#52734d',
+ 'Copper':'#a86a4c', 'Charcoal':'#46444e', 'Powder blue':'#7a99b9', 'Pearl':'#e8d9c6',
+ 'Cranberry':'#942d45', 'Evergreen':'#275d49', 'Icy blue':'#5b80ac', 'Midnight gold':'#b78b39',
+} as const
+
 export const backgroundPresets:BackgroundPreset[]=[
+ recipe('Brass Band','New Orleans','sticker-trumpet','#9b7340','scatter',.3),
+ recipe('Jazz Night','New Orleans','sticker-saxophone','#694688','diagonal',.3),
+ recipe('Brunch Club','Stickers','sticker-croissant','#a86a4c','grid',.28),
+ recipe('Cherry on Top','Stickers','sticker-cherries','#803451','scatter',.28),
+ recipe('Disco Social','Stickers','sticker-mirrorball','#405281','grid',.3),
+ recipe('Crew Wins','Stickers','sticker-trophy','#9b7340','diagonal',.3),
  recipe('Martini Hour','Cocktail Lounge','martini','#697353'),recipe('Champagne Suite','Cocktail Lounge','coupe','#9b8052'),recipe('Whiskey & Walnut','Cocktail Lounge','whiskey','#826348','grid'),recipe('Shaken, Not Stirred','Cocktail Lounge','shaker','#667888','diagonal'),
  recipe('Magnolia House','Botanical','magnolia','#727d62','scatter',.18,300),recipe('Orchid Atelier','Botanical','orchid','#926579','diagonal',.16,300),recipe('Rosewater','Botanical','rose','#ad7786'),recipe('Palm Conservatory','Botanical','palm','#486e63','grid',.16,300),
  recipe('Silk & Pearls','Atelier','ribbon','#9f7894'),recipe('Lipstick Lounge','Atelier','lipstick','#9b4359','diagonal'),recipe('After-Dark Heels','Atelier','heels','#8c738b','scatter',.16,260),recipe('Boutique Weekend','Atelier','handbag','#977254','grid'),
  recipe('Record Room','Music & Nightlife','vinyl','#706785'),recipe('Mirrorball Social','Music & Nightlife','disco-ball','#918199','diagonal'),recipe('Listening Bar','Music & Nightlife','headphones','#637386','grid'),recipe('Black Tie','Heritage','bowtie','#686970','grid',.16,260),
  recipe('Sunday Football','Sports & Clubhouse','football','#82734d','diagonal'),recipe('Courtside Club','Sports & Clubhouse','basketball-line','#ae724f'),recipe('Tennis Whites','Sports & Clubhouse','tennis','#6d8056','grid'),recipe('Golf Club','Sports & Clubhouse','golf','#6d8056','diagonal'),
  recipe('Oyster Social','New Orleans','oyster','#7d8686','scatter',.18,260),recipe('Boil & Brass','New Orleans','crawfish','#a25d4b','diagonal'),recipe('Fleur de Nuit','New Orleans','fleurs','#978259','grid'),recipe('Carnival Afterglow','New Orleans','beads','#836d91'),
- recipe('Harvest Table','Seasons & Holidays','maple','#ae754e'),recipe('Holiday Soirée','Seasons & Holidays','ornament','#8b585f','grid'),recipe('Winter Starlight','Seasons & Holidays','snow','#7a929d','diagonal'),recipe('Love Letter','Seasons & Holidays','heart','#a46c7c'),
+ recipe('Harvest Table','Seasons','maple','#ae754e'),recipe('Love Letter','Seasons','heart','#a46c7c'),
+ recipe('Holiday Soirée','Holidays','ornament','#8b585f','grid'),
+ recipe('Winter Starlight','Holidays','snow','#5b80ac','diagonal'),
+ recipe('Christmas Eve','Holidays','sticker-reindeer','#275d49','scatter',.32),
+ recipe('Cookie Exchange','Holidays','sticker-gingerbread','#942d45','grid',.32),
+ recipe('Hanukkah Lights','Holidays','sticker-menorah','#5b80ac','grid',.32),
+ recipe('Candlelight for Kwanzaa','Holidays','sticker-candlelight','#275d49','diagonal',.32),
+ recipe('Midnight Countdown','Holidays','sticker-midnight','#b78b39','grid',.32),
+ recipe('New Year’s Fireworks','Holidays','sticker-fireworks','#b78b39','scatter',.35),
  recipe('Cabana Stripe','Textures','palm','#6a8b7a','pinstripe',.14),recipe('Café Check','Textures','none','#a68b70','checker',.07),recipe('Pearl Dot','Textures','none','#927f86','dots',.19,160),recipe('Riviera Scallop','Textures','shell','#708b94','scallop',.13,180)
 ]
 

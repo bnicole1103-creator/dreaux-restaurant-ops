@@ -52,7 +52,35 @@ const vectorDecals=[
  {id:'heart',label:'Romantic hearts',category:'Seasonal',motif:'heart'},
  {id:'rose',label:'Pressed rose',category:'Botanical',motif:'rose'}
 ] as const
-export const decalBank=[...vectorDecals,...stickerBank.map(([id,emoji,category,label])=>({id:'sticker-'+id,label,category:'Stickers · '+category,shape:'<text x="50" y="76" text-anchor="middle" font-size="76" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">'+emoji+'</text>'}))]
+const wallpaperStickers = [
+ ['trumpet','🎺','New Orleans','Brass trumpet'],
+ ['saxophone','🎷','New Orleans','Jazz saxophone'],
+ ['parade','🥁','New Orleans','Parade drum'],
+ ['coffee','☕','Food & Drink','Coffee cup'],
+ ['croissant','🥐','Food & Drink','Croissant'],
+ ['cherries','🍒','Food & Drink','Cocktail cherries'],
+ ['shrimp','🍤','Food & Drink','Crispy shrimp'],
+ ['cloche','🍽️','Food & Drink','Dinner setting'],
+ ['mirrorball','🪩','Night Out','Disco ball'],
+ ['microphone','🎤','Night Out','Microphone'],
+ ['gem','💎','Night Out','Diamond'],
+ ['crescent','🌙','Night Out','Crescent moon'],
+ ['trophy','🏆','Crew Wins','Trophy'],
+ ['ribbon-medal','🏅','Crew Wins','Gold medal'],
+ ['fire','🔥','Crew Wins','Flame'],
+ ['handshake','🤝','Crew Wins','Handshake'],
+ ['gingerbread','🍪','Holidays','Holiday cookie'],
+ ['santa','🎅','Holidays','Santa'],
+ ['reindeer','🦌','Holidays','Reindeer'],
+ ['sleigh','🛷','Holidays','Sleigh'],
+ ['scarf','🧣','Holidays','Winter scarf'],
+ ['skates','⛸️','Holidays','Ice skate'],
+ ['candlelight','🕯️','Holidays','Candlelight'],
+ ['menorah','🕎','Holidays','Hanukkah menorah'],
+ ['fireworks','🎆','Holidays','New Year’s fireworks'],
+ ['midnight','🕛','Holidays','Midnight countdown'],
+] as const
+export const decalBank=[...vectorDecals,...[...stickerBank,...wallpaperStickers].map(([id,emoji,category,label])=>({id:'sticker-'+id,label,category:'Stickers · '+category,shape:'<text x="50" y="76" text-anchor="middle" font-size="76" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">'+emoji+'</text>'}))]
 export const decalGroups=[...new Set(decalBank.map(d=>d.category))]
 export function decalSvg(id:string,color:string,fallback?:string,opacity=1):string|null{
  const safe=/^#[a-f\d]{6}$/i.test(color)?color:'#795232';if(id==='none')return null
