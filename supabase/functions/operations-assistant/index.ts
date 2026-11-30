@@ -1,7 +1,10 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.112.2'
 import {factsFrom,kinds,requestBody,parseResult,salesScriptFacts,type Kind} from './logic.ts'
-const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Access-Control-Allow-Methods':'POST,OPTIONS'}
+const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info,x-retry-count,traceparent,tracestate,baggage','Access-Control-Allow-Methods':'POST,OPTIONS'}
 Deno.serve(async req=>{
+ const requested=req.headers.get('Access-Control-Request-Headers')??''
+ const cors={...headers,...(requested.length<=2048&&/^[a-z0-9_, -]*$/i.test(requested)&&requested
+  ?{'Access-Control-Allow-Headers':requested}:{}),'Vary':'Access-Control-Request-Headers'}
  const send=(body:unknown,status=200)=>Response.json(body,{status,headers:cors})
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});if(req.method!=='POST')return send({error:'Use POST.'},405)
  try{
