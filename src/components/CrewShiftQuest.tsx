@@ -8,7 +8,7 @@ import { gameCatalog, type GameId } from '../lib/extraRestaurantGames'
 import { loadHomeFeed } from '../lib/homeFeed'
 import { salesMoney } from '../lib/salesTargets'
 import { nextServiceBoundary, serviceDateLabel, serviceDay } from '../lib/serviceDay'
-import { missionProgress, questProgress, taskMission, type MissionProgress } from '../lib/shiftQuest'
+import { missionProgress, questProgress, taskMission, shiftQuestBadgeMessage, type MissionProgress } from '../lib/shiftQuest'
 import { supabase } from '../lib/supabase'
 import './CrewShiftQuest.css'
 
@@ -25,9 +25,10 @@ type Challenge = { id: string; game_id: GameId; focus?: string }
 type QuestData = Partial<Record<MissionKey, MissionProgress>>
 const unavailable: MissionProgress = { state: 'unavailable', detail: 'Couldn’t check progress' }
 
-export function CrewShiftQuest({ location, user, canShare, onShare }: {
+export function CrewShiftQuest({ location, user, canShare, onShare, compact = false }: {
   location: string
   user: string
+  compact?: boolean
   canShare: boolean
   onShare: (message: string) => void
 }) {
@@ -38,9 +39,9 @@ export function CrewShiftQuest({ location, user, canShare, onShare }: {
   const [game, setGame] = useState<GameId | null>(null)
   const [refresh, setRefresh] = useState(0)
   const [loading, setLoading] = useState(true)
-  const posts = access.can('posts', 'feed')
-  const quizzes = access.can('quizzes', 'published')
-  const tasks = access.can('tasks', 'mine')
+  const posts = access.can('posts', 'feed') && access.can('home','posts')
+  const quizzes = access.can('quizzes', 'published') && access.can('home','quiz')
+  const tasks = access.can('tasks', 'mine') && access.can('home','tasks')
   const sales = access.can('home', 'targets') && access.can('closeout', 'staff')
   const allowedGames = gameCatalog.filter(g => g[3] === 'floor'
     ? access.can('floor', 'sections')
@@ -162,9 +163,9 @@ export function CrewShiftQuest({ location, user, canShare, onShare }: {
   const { done, assigned, cleared } = questProgress(enabled.map(mission => data?.[mission.key] ?? unavailable))
   if (!enabled.length) return null
 
-  return <section className="crew-quest" aria-label="Shift Quest" data-cleared={cleared}>
+  return <section className={compact?"crew-quest crew-quest-compact":"crew-quest"} aria-label={compact?"My quest progress":"Shift Quest"} data-cleared={cleared}>
     <header>
-      <div><h3>Shift Quest</h3><small>{serviceDateLabel(day)}</small></div>
+      <div><h3>{compact?'My quest progress':'Shift Quest'}</h3><small>{serviceDateLabel(day)}</small></div>
       <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh progress</button>
     </header>
     <div className="crew-quest-progress">
@@ -175,9 +176,20 @@ export function CrewShiftQuest({ location, user, canShare, onShare }: {
         : 'No missions assigned yet'}</strong>
       {assigned > 0 && <progress aria-label="Missions completed" max={assigned} value={done}/>}
       {cleared && canShare && <button type="button" disabled={loading}
-        onClick={() => onShare('🏆 I cleared my Shift Quest!')}>Share badge</button>}
+        onClick={() => onShare(shiftQuestBadgeMessage)}>Share badge</button>}
     </div>
-    <ul>
+    {compact ? <>
+      <ul className="crew-quest-milestones" aria-label="Mission milestones">
+        {enabled.map(({key,label,icon:Icon}) => {
+          const state = data?.[key]?.state
+          const status = state==='complete'?'Complete':state==='open'?'In progress':state==='unassigned'?'Unassigned':state==='unavailable'?'Unavailable':'Checking'
+          return <li key={key} data-state={state}>
+            <Icon size={17} aria-hidden="true"/><span>{label}</span><small>{status}</small>
+          </li>
+        })}
+      </ul>
+      <Link to="/">Open Shift Quest on Home →</Link>
+    </> : <ul>
       {enabled.map(({ key, label, icon: Icon, path, action }) => {
         const progress = data?.[key]
         return <li key={key} data-state={progress?.state}>
@@ -188,12 +200,12 @@ export function CrewShiftQuest({ location, user, canShare, onShare }: {
             {key === 'challenge' && progress?.state === 'open' && challenge?.focus && <small>{challenge.focus}</small>}
           </div>
           {progress?.state === 'complete' && <span className="crew-quest-check">✓ Done</span>}
-          {path && progress?.state !== 'complete' && <Link to={path}>{action}</Link>}
+          {path && (key==='sales'||progress?.state !== 'complete') && <Link to={path}>{action}</Link>}
           {key === 'challenge' && challenge && progress?.state === 'open' &&
             <button type="button" onClick={() => setGame(challenge.game_id)}>{action}</button>}
         </li>
       })}
-    </ul>
+    </ul>}
     {game && <TaskDialog title="Daily Challenge" onClose={() => { setGame(null); setRefresh(value => value + 1) }}>
       <RestaurantGamesPage initialGame={game} embedded dailyChallenge/>
     </TaskDialog>}
