@@ -8,7 +8,7 @@ export function assetType(data:string){return /^data:(application\/pdf|image\/(?
 export function assetBytes(data:string){const raw=atob(data.split(',')[1]);return Uint8Array.from(raw,c=>c.charCodeAt(0))}
 export function pdfOptions(data:Uint8Array){return {data,isEvalSupported:false,useSystemFonts:false,standardFontDataUrl:import.meta.env.BASE_URL+'training-pdf/standard_fonts/'}}
 export async function pdfLibrary(){const pdf=await import('pdfjs-dist');pdf.GlobalWorkerOptions.workerSrc=new URL('pdfjs-dist/build/pdf.worker.min.mjs',import.meta.url).href;return pdf}
-export async function readTrainingFile(file:File,location:string,section:'food'|'cocktails'|'service'='service'):Promise<{body:string;asset_data:string;filename:string}>{
+export async function readTrainingFile(file:File,location:string,section:'food'|'cocktails'|'service'|'preshift'='service'):Promise<{body:string;asset_data:string;filename:string}>{
  if(file.size>5*1024*1024)throw Error('Choose a file up to 5 MB.')
  const ext=file.name.split('.').pop()?.toLowerCase()
  if(ext==='txt'||ext==='md'){const body=await file.text();if(body.includes('\0'))throw Error('Choose a plain UTF-8 text file.');if(body.length>sourceLimit)throw Error('This file exceeds 12,000 characters. Split it into smaller documents.');return {body,asset_data:'',filename:file.name}}
