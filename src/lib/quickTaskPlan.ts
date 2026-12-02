@@ -5,6 +5,7 @@ type Recipient = { user: string; name: string; role: string; positions?: readonl
 export type QuickTaskEntry = {
   list: { title: string; position: string; phase: string; items: string[]; due: string | null }
   groupId: string
+  assignmentGroup?: string
   users: string[]
   split: boolean
 }
@@ -39,12 +40,57 @@ export function quickTaskRecipientMatches(group: TaskGroup, role: string) {
   return taskAssignmentPriority(group).some(position => matchesPosition(position, role))
 }
 
+export function taskAssignmentGroupKey(list: TaskPreset) {
+  const name = list.assignment_group?.trim()
+  if (!name) return undefined
+  return JSON.stringify([list.phase === 'Morning' ? 'Opening' : list.phase, name.toLowerCase()])
+}
+
+export function groupTaskPresets(presets: TaskPreset[]) {
+  const groups = new Map<string, TaskPreset[]>()
+  for (const preset of presets) {
+    const key = taskAssignmentGroupKey(preset)
+    if (key) groups.set(key, [...(groups.get(key) ?? []), preset])
+  }
+  return groups
+}
+
+export function groupTaskRecipientMatches(lists: TaskPreset[], roles: readonly string[]) {
+  return lists.every(list => roles.some(role => quickTaskRecipientMatches(list, role)))
+}
+
 export function buildQuickTaskPlan(groups: TaskPreset[], crew: Recipient[]): QuickTaskEntry[] {
   const loads = new Map<string, number>()
   const plan: QuickTaskEntry[] = []
+  const namedGroups = groupTaskPresets(groups)
+  const distributed = new Set<string>()
   const orderedGroups = [...groups.filter(group => !isBarGroup(group)), ...groups.filter(isBarGroup)]
 
   for (const group of orderedGroups) {
+    const key = taskAssignmentGroupKey(group)
+    if (key) {
+      if (distributed.has(key)) continue
+      distributed.add(key)
+      const lists = namedGroups.get(key)!
+      const candidates = crew.flatMap(person => {
+        const roles = person.positions ?? [person.role]
+        const ranks = lists.map(list => taskAssignmentPriority(list).findIndex(position =>
+          roles.some(role => matchesPosition(position, role))))
+        return ranks.includes(-1) ? [] : [{ person, worst: Math.max(...ranks), total: ranks.reduce((a, b) => a + b, 0) }]
+      }).sort((a, b) => a.worst - b.worst || a.total - b.total
+        || (loads.get(a.person.user) ?? 0) - (loads.get(b.person.user) ?? 0)
+        || a.person.name.localeCompare(b.person.name) || a.person.user.localeCompare(b.person.user))
+      const recipient = candidates[0]?.person
+      if (!recipient) throw Error('No eligible employee can take every list in ' + group.assignment_group + '. Check their position priorities or adjust the group.')
+      for (const list of lists) {
+        plan.push({ groupId: list.id, assignmentGroup: key, users: [recipient.user], split: false, list: {
+          title: list.title, position: list.position, phase: list.phase,
+          items: list.items, due: list.due_time?.slice(0, 5) ?? null,
+        } })
+        loads.set(recipient.user, (loads.get(recipient.user) ?? 0) + list.items.length)
+      }
+      continue
+    }
     const priority = taskAssignmentPriority(group)
     const matches = (person: Recipient, position: string) =>
       (person.positions ?? [person.role]).some(role => matchesPosition(position, role))

@@ -60,3 +60,20 @@ assert.equal(countMissingTaskAssignments(expected, records), 0)
 assert.equal(countMissingTaskAssignments(expected, records.slice(1)), 1)
 assert.equal(countMissingTaskAssignments([...expected, expected[0]], records), 1)
 assert.equal(countMissingTaskAssignments(expected, [{ ...records[0], user_id: 'f' }, ...records.slice(1)]), 1)
+
+const secondBartender = { user: 'g', name: 'Gray', role: 'Bartender' }
+const barSetup = [
+  { id: 'garnish', title: 'Garnish prep', position: 'Bartender', phase: 'Opening', items: ['Slice oranges', 'Fill garnish tray'], assignment_group: 'Bar Setup' },
+  { id: 'glassware', title: 'Stock glassware', position: 'Bartender', phase: 'Morning', items: ['Polish martini glasses'], due_time: '11:30:00', assignment_group: ' bar setup ' },
+]
+const groupedPlan = buildQuickTaskPlan(barSetup, [...crew, secondBartender])
+assert.deepEqual(groupedPlan.map(entry => entry.users), [['b'], ['b']])
+assert.deepEqual(groupedPlan.map(entry => entry.list.items), barSetup.map(list => list.items))
+assert.equal(groupedPlan[1].list.due, '11:30')
+assert.ok(groupedPlan.every(entry => !entry.split))
+assert.deepEqual(buildQuickTaskPlan(barSetup, crew.filter(person => person.role === 'Server')).map(entry => entry.users), [['a'], ['a']])
+
+const incompatible = { ...barSetup[1], assignment_positions: ['Host'] }
+assert.throws(() => buildQuickTaskPlan([barSetup[0], incompatible], crew), /No eligible employee can take every list/)
+const differentPhase = { ...incompatible, phase: 'Closing' }
+assert.deepEqual(buildQuickTaskPlan([barSetup[0], differentPhase], crew).map(entry => entry.users), [['b'], ['d']])
