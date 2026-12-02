@@ -1,3 +1,4 @@
+import {preshiftMediaAccept,uploadPreshiftMedia} from '../lib/preshiftMedia'
 import {AIReservationPostNotes} from '../components/AIReservationPostNotes'
 import { DateTimeInput12 } from '../components/DateTimeInput12'
 import {useWorkspaceRecovery,useWorkspaceScroll} from '../lib/workspaceRecovery'
@@ -69,7 +70,20 @@ export function PreshiftFeedPage(){
  },compose&&!!location)
  useWorkspaceScroll(recovery.key+':'+view,recovery.ready&&!loading)
  async function discardUploads(){const paths=pending.current;pending.current=[];if(paths.length)await supabase.storage.from('preshift-media').remove(paths)}
- async function upload(files:File[]){setUploading(true);setFormError('');try{if(files.length+media.length>6)throw new Error('Use up to 6 photos or videos.');const {data,error}=await supabase.auth.getUser();if(error||!data.user)throw new Error('Sign in again before uploading.');for(const file of Array.from(files)){const types:Record<string,string>={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm'};if(!types[file.type])throw new Error('Use JPG, PNG, WebP, GIF, MP4, MOV or WebM.');if(file.size>50*1024*1024)throw new Error('Each attachment must be 50 MB or smaller.');const path=location+'/'+data.user.id+'/'+crypto.randomUUID()+'.'+types[file.type];const r=await supabase.storage.from('preshift-media').upload(path,file,{contentType:file.type,upsert:false});if(r.error)throw r.error;pending.current.push(path);const asset:MediaAsset={path,kind:file.type.startsWith('image/')?'image':'video',name:file.name.slice(0,255),caption:''};setMedia(v=>[...v,asset])}}catch(e){setFormError(message(e))}finally{setUploading(false)}}
+ const uploadLock=useRef(false)
+ async function upload(files:File[]){
+  if(uploadLock.current||saving||generating||!files.length)return false
+  uploadLock.current=true
+  setUploading(true);setFormError('')
+  try{
+   await uploadPreshiftMedia(location,media.length,files,asset=>{
+    pending.current.push(asset.path)
+    setMedia(current=>[...current,asset])
+   })
+   return true
+  }catch(e){setFormError(message(e));return false}
+  finally{uploadLock.current=false;setUploading(false)}
+ }
  const reads=usePreshiftReadReceipts(location,posts)
  const [updated,setUpdated]=useState('');const editor=useRef<HTMLHeadingElement>(null)
  const focusedPost=useRef('')
@@ -166,8 +180,8 @@ export function PreshiftFeedPage(){
    <details className="preshift-extra"><summary><ScreenText id="PreshiftWorkspace.sections">Floor sections</ScreenText></summary>
    <PreshiftSections initial={sectionChanges??draftSections} key={builderKey} location={location} date={date} disabled={saving||uploading||generating} onLoading={setSectionsLoading} onChange={value=>{setSectionChanges(value);if(value)setBody(v=>v.split('\n\n── Sections ──\n')[0])}}/>
    </details>
-   <details className="preshift-extra"><summary><ScreenText id="PreshiftWorkspace.attachments">Photos & videos</ScreenText><PageWord id="sectioncopy.b48667314b9f3dac93e3">{" ("}</PageWord>{media.length}<PageWord id="sectioncopy.0eeb69d86b6af1f8031d">{")"}</PageWord></summary>
-   <label data-design-block="copy.7297067b09724b8b.4"><ScreenText id="PreshiftFeedPage.e59d76e749e16b23">Photos and videos</ScreenText><input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm" disabled={saving||uploading||generating||media.length>=6} onChange={e=>{if(e.target.files)void upload(Array.from(e.target.files));e.target.value=''}} /></label><p data-design-block="copy.810e8272d4819441.3"><ScreenText id="PreshiftFeedPage.93298a425cc00b8f">Up to 6 attachments · 50 MB each. Videos play when staff tap Play.</ScreenText></p>{uploading&&<p data-design-block="copy.f365d770b3e83532.2" role="status"><ScreenText id="PreshiftFeedPage.7b282a454be608ff">Uploading attachment…</ScreenText></p>}
+   <details className="preshift-extra"><summary><ScreenText id="PreshiftWorkspace.attachments">Attachments</ScreenText><PageWord id="sectioncopy.b48667314b9f3dac93e3">{" ("}</PageWord>{media.length}<PageWord id="sectioncopy.0eeb69d86b6af1f8031d">{")"}</PageWord></summary>
+   <label data-design-block="copy.7297067b09724b8b.4"><ScreenText id="PreshiftFeedPage.e59d76e749e16b23">Photos, videos and PDFs</ScreenText><input type="file" multiple accept={preshiftMediaAccept} disabled={saving||uploading||generating||media.length>=6} onChange={e=>{if(e.target.files)void upload(Array.from(e.target.files));e.target.value=''}} /></label><p data-design-block="copy.810e8272d4819441.3"><ScreenText id="PreshiftFeedPage.93298a425cc00b8f">Up to 6 attachments · 50 MB each. Videos play when staff tap Play.</ScreenText></p>{uploading&&<p data-design-block="copy.f365d770b3e83532.2" role="status"><ScreenText id="PreshiftFeedPage.7b282a454be608ff">Uploading attachment…</ScreenText></p>}
    {media.map(a=><div data-design-block="copy.cc0cff1aab3097c5.1" className="media-edit-row" key={a.path}><span>{a.name}</span><label data-design-block="copy.7297067b09724b8b.5"><ScreenText id="PreshiftFeedPage.ebecddb5f399fe93">Caption</ScreenText><input value={a.caption} maxLength={500} disabled={saving||uploading||generating} onChange={e=>setMedia(v=>v.map(x=>x.path===a.path?{...x,caption:e.target.value}:x))} /></label><button data-design-block="copy.70a00de27f07f151.1" type="button" disabled={saving||uploading||generating} onClick={()=>setMedia(v=>v.filter(x=>x.path!==a.path))}><ScreenText id="PreshiftFeedPage.1bf6f8c4776d3c31">Remove attachment</ScreenText></button></div>)}<PostMedia assets={media} />
    </details>
    <details className="post-preview"><summary><ScreenText id="PreshiftFeedPage.01b18dbf82541188">Preview post</ScreenText></summary><DesignSection as="article" data-design-block="copy.548f6029dd544e6e.1" className="feed-card" style={postStyle({accent:accentColor,design:postLook})}><h2 data-design-block="copy.ad744e74bbe60685.1" style={{color:postColors[titleColor].ink,fontFamily:appFonts[titleFont].css}}>{title || "Your title"}</h2><p data-design-block="copy.dd86e8363ae1cf2a.1" className="feed-body" style={{color:postColors[textColor].ink,fontFamily:appFonts[textFont].css}}>{body || "Your post will appear here."}</p></DesignSection></details>
@@ -180,7 +194,8 @@ export function PreshiftFeedPage(){
   </form>}
   {access.manager&&compose&&(view==='generate'||view==='presets')&&<DesignSection as="section" data-design-block="section.1f79dd78caf1ccee937d" className="feed-card feed-editor preshift-tool-page">
    <label><ScreenText id="PreshiftWorkspace.serviceDate">Service day</ScreenText><input type="date" value={date} disabled={saving||uploading||generating} onChange={e=>changeServiceDay(e.target.value)}/></label>
-   {view==='generate'?<PreshiftPostGenerator postText={body} key={'generator-'+builderKey} location={location} date={date} disabled={saving||uploading} onBusy={setGenerating} onUse={generated=>{if(body.trim()&&!window.confirm('Replace the current post title and wording with this generated draft?'))return false;setTitle(generated.title);setBody(generated.body);setFormError('');setNotice('Generated draft added. Review before saving or publishing.');navigate('/preshift/write');return true}}/>:<AccessSection page="posts" section="builder"><PreshiftPresetBuilder key={builderKey} location={location} date={date} disabled={saving||uploading||generating} onInsert={text=>{const next=[body.trim(),text].filter(Boolean).join('\n\n');if(next.length>12000)throw new Error('These +ADDs exceed the 12,000-character post limit. Shorten the +ADDs or the post first.');setBody(next);setFormError('');setNotice('Preset wording added to your post. Review before publishing.');navigate('/preshift/write')}} /></AccessSection>}
+   {view==='generate'&&formError&&<p role="alert">{formError}</p>}
+   {view==='generate'?<PreshiftPostGenerator postText={body} key={'generator-'+builderKey} location={location} date={date} disabled={saving||uploading} onBusy={setGenerating} onAttach={file=>upload([file])} attachmentCount={media.length} onUse={generated=>{if(body.trim()&&!window.confirm('Replace the current post title and wording with this generated draft?'))return false;setTitle(generated.title);setBody(generated.body);setFormError('');setNotice('Generated draft added. Review before saving or publishing.');navigate('/preshift/write');return true}}/>:<AccessSection page="posts" section="builder"><PreshiftPresetBuilder key={builderKey} location={location} date={date} disabled={saving||uploading||generating} onInsert={text=>{const next=[body.trim(),text].filter(Boolean).join('\n\n');if(next.length>12000)throw new Error('These +ADDs exceed the 12,000-character post limit. Shorten the +ADDs or the post first.');setBody(next);setFormError('');setNotice('Preset wording added to your post. Review before publishing.');navigate('/preshift/write')}} /></AccessSection>}
   </DesignSection>}
   {view==='drafts'&&access.manager&&location&&<PreshiftDrafts location={location} refresh={refresh} disabled={saving||uploading||generating} onEdit={item=>void resumeDraft(item)} onChange={()=>setRefresh(v=>v+1)} onPublished={()=>{setNotice('Post published.');setRefresh(v=>v+1);navigate('/preshift')}}/>}
   {view==='feed'&&reads.error&&<p data-design-block="copy.661fa37c9faf5162.4" role="alert"><PageWord id="copy.fe89fad625458008.1">Read receipts: </PageWord>{reads.error} <button data-design-block="copy.8c44df52baae29ca.1" type="button" onClick={reads.reload}><PageWord id="copy.26436eb453620487.1">Retry</PageWord></button></p>}
