@@ -25,6 +25,7 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
  },[])
  const eligibleCrew=(phase:string)=>crew.filter(c=>c.included&&(phase!=='Opening'||c.opening)&&(phase!=='Closing'||c.closing))
  const scheduledShifts=crew.flatMap(person=>person.shifts)
+ const allPositions=(person:Crew)=>person.roleOverride?[person.roleOverride]:[...new Set(person.shifts.map(shift=>roleKey(shift.role)))]
  const scheduledPositions=(person:Crew,phase:string)=>{
   if(person.roleOverride)return [person.roleOverride]
   const phaseShifts=person.shifts.filter(shift=>phase==='Closing'?shift.close:
@@ -33,7 +34,7 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
  }
  const crewByPosition=new Map<string,number>()
  for(const person of crew.filter(person=>person.included)){
-  const roles=person.roleOverride?[person.roleOverride]:[...new Set(person.shifts.map(shift=>roleKey(shift.role)))]
+  const roles=allPositions(person)
   for(const role of roles)crewByPosition.set(role,(crewByPosition.get(role)??0)+1)
  }
  const groups=templates.filter(t=>t.reviewed&&t.items.length>0&&t.items.length<=8&&(t.weekday==null||t.weekday===new Date(day+'T12:00:00Z').getUTCDay())&&phases.includes(groupPhase(t.phase)))
@@ -41,8 +42,7 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
  const related=(list:TaskPreset)=>namedGroups.get(taskAssignmentGroupKey(list)??'')??[list]
  const recipients=(lists:TaskPreset[])=>{
   if(!lists.length)return []
-  const phase=groupPhase(lists[0].phase)
-  return eligibleCrew(phase).filter(person=>groupTaskRecipientMatches(lists,scheduledPositions(person,phase)))
+  return crew.filter(person=>person.included&&groupTaskRecipientMatches(lists,allPositions(person)))
  }
  const matchingGroups=groups.filter(list=>recipients(related(list)).length)
  function toggleLists(lists:TaskPreset[],checked:boolean){
@@ -55,7 +55,7 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
   setError('');invalidate()
   const chosen=groups.filter(g=>ids.includes(g.id))
   if(!confirmed||!chosen.length){setError('Confirm the roster and select groups first.');return}
-  try{setPlan(phases.flatMap(phase=>buildQuickTaskPlan(chosen.filter(group=>groupPhase(group.phase)===phase),eligibleCrew(phase).map(person=>({...person,positions:scheduledPositions(person,phase)})))))}
+  try{setPlan(phases.flatMap(phase=>buildQuickTaskPlan(chosen.filter(group=>groupPhase(group.phase)===phase),eligibleCrew(phase).map(person=>({...person,positions:scheduledPositions(person,phase)})),true)))}
   catch(error){setError((error as Error).message)}
  }
  const assignments=plan.flatMap(({users,list})=>users.map(user=>({user,list})))
@@ -95,7 +95,7 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
   invalidate()
  }}/>{phase}</label>)}
  <button type="button" onClick={()=>{setPhases(workPhases);invalidate()}}>Select all phases</button>
- </fieldset><p>Named groups stay together with one suggested recipient per phase. Edit position priorities in Presets or adjust recipients in the preview.</p>
+ </fieldset><p>Automatic suggestions use the phase and position priorities. Open Recipients to choose other scheduled staff in matching positions. Named groups stay together.</p>
  {namedGroups.size>0&&<fieldset><legend>Named groups</legend>
  {[...namedGroups].map(([key,lists])=><label key={key}><input type="checkbox"
   checked={lists.every(list=>selected.includes(list.id))} disabled={!recipients(lists).length}
@@ -109,6 +109,7 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
  setSelected(matched);distribute(matched)
  }}>Preview all matching groups</button>{groups.map(g=><label className="task-card" key={g.id}><input type="checkbox" disabled={!recipients(related(g)).length} checked={selected.includes(g.id)} onChange={e=>toggleLists(related(g),e.target.checked)}/><span><strong>{g.title}</strong><small>{taskAssignmentPriority(g).map(positionLabel).join(' → ')} · {g.phase}{g.assignment_group?' · '+g.assignment_group:''}{!recipients(related(g)).length?' · Unassigned: no eligible crew':''} · {g.items.length} tasks{g.due_time?' · Due '+time12(g.due_time):''}</small><small>{g.items.slice(0,2).join(' · ')}{g.items.length>2?' · +'+(g.items.length-2)+' more':''}</small></span></label>)}{!groups.length&&<p>No reviewed groups for the selected phases and weekday. Add or review them under Presets.</p>}<button type="button" disabled={!selected.length} onClick={()=>distribute(selected)}>Preview distribution</button>{plan.length>0&&<div><h3>Review recipients</h3>{plan.map((p,i)=><div className="task-distribution-row" key={i}><strong>{p.list.title}</strong><small>{p.list.position} · {p.list.items.length} tasks · {p.list.phase}</small><details><summary>Recipients · {p.users.length}</summary>
  <fieldset><legend>Assign {p.assignmentGroup?namedGroups.get(p.assignmentGroup)?.[0].assignment_group:p.list.title} to</legend>
+ {!p.users.length&&<small>No automatic match for this phase. Choose a scheduled recipient.</small>}
  {p.split&&<small>Each selected employee gets a copy of these tasks.</small>}
  {recipients(p.assignmentGroup?namedGroups.get(p.assignmentGroup)??[]:groups.filter(group=>group.id===p.groupId)).map(c=><label key={c.user}><input type="checkbox" checked={p.users.includes(c.user)} onChange={event=>{
   const checked=event.target.checked
@@ -118,7 +119,7 @@ export function QuickTaskDistribution({location,day,templates,onAssigned}:{locat
    if(!sameAssignment)return entry
    return {...entry,users:checked?[...new Set([...entry.users,c.user])]:entry.users.filter(user=>user!==c.user)}
   }))
- }}/>{c.name} · {scheduledPositions(c,groupPhase(p.list.phase)).map(positionLabel).join(' / ')}</label>)}
- </fieldset></details><p>{eligibleCrew(groupPhase(p.list.phase)).filter(person=>p.users.includes(person.user)).map(person=>person.name+' · '+scheduledPositions(person,groupPhase(p.list.phase)).map(positionLabel).join(' / ')).join(', ')||'Choose at least one recipient.'}</p><details><summary>View tasks</summary><ul>{p.list.items.map((item,n)=><li key={n}>{item}</li>)}</ul></details></div>)}<button type="button" disabled={plan.some(entry=>!entry.users.length)} onClick={()=>void publish()}>{busy?'Working…':prepared.active?'Queue these groups for release':'Assign these groups'}</button></div>}</fieldset></details></>}
+ }}/>{c.name} · {allPositions(c).map(positionLabel).join(' / ')} · {c.shifts.map(s=>clock(s.start)+'–'+(s.close?'Close':clock(s.end))).join(' · ')}{!eligibleCrew(groupPhase(p.list.phase)).includes(c)?' · Manual choice':''}</label>)}
+ </fieldset></details><p>{crew.filter(person=>p.users.includes(person.user)).map(person=>person.name+' · '+allPositions(person).map(positionLabel).join(' / ')).join(', ')||'Choose at least one recipient.'}</p><details><summary>View tasks</summary><ul>{p.list.items.map((item,n)=><li key={n}>{item}</li>)}</ul></details></div>)}<button type="button" disabled={plan.some(entry=>!entry.users.length)} onClick={()=>void publish()}>{busy?'Working…':prepared.active?'Queue these groups for release':'Assign these groups'}</button></div>}</fieldset></details></>}
  <h2>Assigned groups · {day}</h2><AssignedTaskLists location={location} day={day} team refresh={refresh}/></section>
 }

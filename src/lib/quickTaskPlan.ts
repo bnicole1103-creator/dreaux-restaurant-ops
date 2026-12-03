@@ -59,9 +59,15 @@ export function groupTaskRecipientMatches(lists: TaskPreset[], roles: readonly s
   return lists.every(list => roles.some(role => quickTaskRecipientMatches(list, role)))
 }
 
-export function buildQuickTaskPlan(groups: TaskPreset[], crew: Recipient[]): QuickTaskEntry[] {
+export function buildQuickTaskPlan(groups: TaskPreset[], crew: Recipient[], allowManualSelection = false): QuickTaskEntry[] {
   const loads = new Map<string, number>()
   const plan: QuickTaskEntry[] = []
+  function addList(group: TaskPreset, users: string[], items = group.items, split = false, assignmentGroup?: string) {
+    plan.push({ groupId: group.id, assignmentGroup, users, split, list: {
+      title: group.title, position: group.position, phase: group.phase,
+      items, due: group.due_time?.slice(0, 5) ?? null,
+    } })
+  }
   const namedGroups = groupTaskPresets(groups)
   const distributed = new Set<string>()
   const orderedGroups = [...groups.filter(group => !isBarGroup(group)), ...groups.filter(isBarGroup)]
@@ -81,13 +87,10 @@ export function buildQuickTaskPlan(groups: TaskPreset[], crew: Recipient[]): Qui
         || (loads.get(a.person.user) ?? 0) - (loads.get(b.person.user) ?? 0)
         || a.person.name.localeCompare(b.person.name) || a.person.user.localeCompare(b.person.user))
       const recipient = candidates[0]?.person
-      if (!recipient) throw Error('No eligible employee can take every list in ' + group.assignment_group + '. Check their position priorities or adjust the group.')
+      if (!recipient && !allowManualSelection) throw Error('No eligible employee can take every list in ' + group.assignment_group + '. Check their position priorities or adjust the group.')
       for (const list of lists) {
-        plan.push({ groupId: list.id, assignmentGroup: key, users: [recipient.user], split: false, list: {
-          title: list.title, position: list.position, phase: list.phase,
-          items: list.items, due: list.due_time?.slice(0, 5) ?? null,
-        } })
-        loads.set(recipient.user, (loads.get(recipient.user) ?? 0) + list.items.length)
+        addList(list, recipient ? [recipient.user] : [], list.items, false, key)
+        if (recipient) loads.set(recipient.user, (loads.get(recipient.user) ?? 0) + list.items.length)
       }
       continue
     }
@@ -95,7 +98,11 @@ export function buildQuickTaskPlan(groups: TaskPreset[], crew: Recipient[]): Qui
     const matches = (person: Recipient, position: string) =>
       (person.positions ?? [person.role]).some(role => matchesPosition(position, role))
     const firstAvailable = priority.find(position => crew.some(person => matches(person, position)))
-    if (!firstAvailable) throw Error('No matching crew for ' + group.title + '. Review the roster or work phase.')
+    if (!firstAvailable) {
+      if (!allowManualSelection) throw Error('No matching crew for ' + group.title + '. Review the roster or work phase.')
+      addList(group, [])
+      continue
+    }
 
     const pool = crew.filter(person => matches(person, firstAvailable))
     const assigned = new Map<string, string[]>()
@@ -109,10 +116,7 @@ export function buildQuickTaskPlan(groups: TaskPreset[], crew: Recipient[]): Qui
     }
 
     for (const [user, items] of assigned) {
-      plan.push({ groupId: group.id, users: [user], split, list: {
-        title: group.title, position: group.position, phase: group.phase,
-        items, due: group.due_time?.slice(0, 5) ?? null,
-      } })
+      addList(group, [user], items, split)
     }
   }
 
