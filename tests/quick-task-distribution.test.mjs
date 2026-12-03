@@ -77,3 +77,9 @@ const incompatible = { ...barSetup[1], assignment_positions: ['Host'] }
 assert.throws(() => buildQuickTaskPlan([barSetup[0], incompatible], crew), /No eligible employee can take every list/)
 const differentPhase = { ...incompatible, phase: 'Closing' }
 assert.deepEqual(buildQuickTaskPlan([barSetup[0], differentPhase], crew).map(entry => entry.users), [['b'], ['d']])
+
+const noOpeners = buildQuickTaskPlan(barSetup, [], true)
+assert.deepEqual(noOpeners.map(entry => entry.users), [[], []])
+assert.ok(noOpeners.every(entry => entry.assignmentGroup === noOpeners[0].assignmentGroup))
+assert.deepEqual(noOpeners.map(entry => entry.list.items), barSetup.map(list => list.items))
+assert.deepEqual(buildQuickTaskPlan([host], [], true)[0].users, [])
