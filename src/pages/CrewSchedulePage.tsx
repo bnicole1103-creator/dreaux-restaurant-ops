@@ -34,23 +34,17 @@ function WeekSchedule({location,date,refresh,disabled,onDate,expanded,onToggle}:
  const days=weekDays(date),start=days[0],end=days[6]
  const [week,setWeek]=useState<Record<string,{crew:Crew[];synced:boolean;error:string|null}>>({}),[loading,setLoading]=useState(true)
  useEffect(()=>{let active=true;setLoading(true);void Promise.all(days.map(async day=>{try{const room=await rpc<RoomData>('crew_room_load',{p_location_id:location,p_date:day,p_before:null});return [day,{crew:room.crew,synced:!!room.synced_at,error:room.schedule_error}] as const}catch(e){return [day,{crew:[],synced:false,error:message(e)}] as const}})).then(rows=>{if(active){setWeek(Object.fromEntries(rows));setLoading(false)}});return()=>{active=false}},[location,start,refresh])
- const selectedDay=week[date]
- return <section data-design-block="schedule.week" data-layout-item="true" data-layout-label="Weekly schedule" className="crew-week" aria-label="Weekly staff schedule"><div className="crew-week-heading"><div><p className="eyebrow">Weekly schedule</p><h2>{dateLabel(start,true)} – {dateLabel(end,true)}</h2></div><div className="crew-week-nav"><button type="button" aria-label="Previous week" disabled={disabled||addDays(start,-7)<addDays(calendarToday(),-366)} onClick={()=>onDate(addDays(date,-7))}>←</button><button type="button" aria-label="Next week" disabled={disabled||addDays(end,7)>addDays(calendarToday(),366)} onClick={()=>onDate(addDays(date,7))}>→</button></div></div><p className="crew-meta">All shifts shown in Central time. Choose a day to open its Crew Wall.{loading?' Updating the week…':''}</p><div className="crew-week-preview" aria-label="Weekly schedule preview">{days.map(day=><button key={day} type="button" disabled={disabled} aria-pressed={day===date} onClick={()=>onDate(day)}>
- <strong>{dateLabel(day,true)}</strong><small>{week[day]?.error?'Unavailable':!week[day]?'Loading…':week[day].crew.length?week[day].crew.length+' shifts':week[day].synced?'Off':'Not synced'}</small>
- </button>)}</div>
- <div className="crew-day-preview" aria-label={'Scheduled staff for '+dateLabel(date)}>
-  <h3>Scheduled staff · {dateLabel(date,true)}</h3>
-  {!selectedDay?<p>Loading scheduled staff…</p>:selectedDay.error?<p>Schedule unavailable.</p>:selectedDay.crew.length===0?<p>{selectedDay.synced?'No staff scheduled.':'Schedule has not synced.'}</p>:
-   <ul>{selectedDay.crew.map(shift=>{
-    const role=shift.role??''
-    const tone=/bar/i.test(role)?'bar':/server|wait/i.test(role)?'server':/host/i.test(role)?'host':'other'
-    return <li key={shift.id}>
-     <span><strong>{shift.name}</strong>{role&&<small>{role}</small>}</span>
-     <span className="crew-preview-hours" data-tone={tone}>{shiftClock(shift.start)} – {shift.close?'Close':shift.business_decline?'Business decline':shiftClock(shift.end)}</span>
-    </li>
-   })}</ul>}
- </div>
- <details className="crew-schedule-dropdown" open={expanded} onToggle={event=>onToggle(event.currentTarget.open)}>
+ return <section data-design-block="schedule.week" data-layout-item="true" data-layout-label="Weekly schedule" className="crew-week" aria-label="Weekly staff schedule"><div className="crew-week-heading"><div><p className="eyebrow">Weekly schedule</p><h2>{dateLabel(start,true)} – {dateLabel(end,true)}</h2></div><div className="crew-week-nav"><button type="button" aria-label="Previous week" disabled={disabled||addDays(start,-7)<addDays(calendarToday(),-366)} onClick={()=>onDate(addDays(date,-7))}>←</button><button type="button" aria-label="Next week" disabled={disabled||addDays(end,7)>addDays(calendarToday(),366)} onClick={()=>onDate(addDays(date,7))}>→</button></div></div><p className="crew-meta">All shifts shown in Central time. Choose a day to open its Crew Wall.{loading?' Updating the week…':''}</p><div className="crew-week-preview" aria-label="Weekly schedule preview">{days.map(day=>{
+ const entry=week[day]
+ const names=[...new Map(entry?.crew.map(shift=>[shift.user_id??shift.employee_key??shift.id,shift.name])).entries()]
+ return <button key={day} type="button" disabled={disabled} aria-pressed={day===date} onClick={()=>onDate(day)}>
+  <strong>{dateLabel(day,true)}</strong>
+  {entry?.error?<small>Unavailable</small>:!entry?<small>Loading…</small>:names.length?<>
+   {names.slice(0,4).map(([id,name])=><span className="crew-week-preview-name" key={id}>{name}</span>)}
+   {names.length>4&&<small>+{names.length-4} more</small>}
+  </>:<small>{entry.synced?'Off':'Not synced'}</small>}
+ </button>
+ })}</div><details className="crew-schedule-dropdown" open={expanded} onToggle={event=>onToggle(event.currentTarget.open)}>
  <summary>Full schedule</summary><div className="crew-week-days">{days.map(day=><button className="crew-week-day" type="button" key={day} aria-pressed={day===date} aria-label={'View '+dateLabel(day)} disabled={disabled} onClick={()=>onDate(day)}><span className="crew-week-date">{new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'America/Chicago',weekday:'short',day:'numeric'})}{day===calendarToday()&&<small>Today</small>}</span>{week[day]?.error?<span className="crew-week-empty">Schedule unavailable</span>:week[day]?.crew.length?week[day].crew.map(shift=><span className="crew-week-shift" key={shift.id}><strong>{shift.name}</strong><small>{[shift.role,shift.station].filter(Boolean).join(' · ')}</small><small>{shiftClock(shift.start)} – {shift.close?'Close':shift.business_decline?'Business decline':shiftClock(shift.end)}</small></span>):<span className="crew-week-empty">{!week[day]?'Loading…':week[day].synced?'Off':'Not synced'}</span>}</button>)}</div></details></section>
 }
 async function smallPhoto(file:File){
@@ -106,7 +100,7 @@ function CrewRoom({location,date,onDate,fullSchedule,onScheduleToggle}:{location
  </>}
  {data&&(data.can_crew||data.can_chat)&&<section data-design-block="schedule.crew.chat" data-layout-item="true" data-layout-label="Crew chat and daily crew" className="crew-wall" id="crew-chat" aria-label="Staff chat and daily crew"><div className="crew-heading"><h2>Staff chat <span className="crew-room-count">{people.length} in the crew</span></h2>{data.can_crew&&<button type="button" disabled={syncing||busy} onClick={()=>void sync()}>{syncing?'Refreshing…':'Refresh 7shifts'}</button>}</div>
  {(syncError||data.schedule_error)&&<p role="alert">{syncError||data.schedule_error}</p>}<p className="crew-meta"><span className="crew-room-dot" aria-hidden="true"/> Shift room · {dateLabel(date,true)} · Updates every 8 seconds</p>
- {data.can_chat&&date===serviceDay()&&data.me&&<details><summary>My quest and badge</summary><CrewShiftQuest compact key={data.me} location={location} user={data.me} badge={safePersonalConfig(data.my_personal_space).questBadge}
+ {data.can_chat&&date===serviceDay()&&data.me&&<details><summary>My challenge and badge</summary><CrewShiftQuest compact key={data.me} location={location} user={data.me} badge={safePersonalConfig(data.my_personal_space).questBadge}
   canShare={data.can_chat&&data.chat_name_ready!==false&&!busy} onShare={message=>setQuestDraft({message})}/></details>}
  {data.can_chat&&<CrewBadgeWall key={location+date} location={location} date={date} revision={badgeRefresh}/>}
  {data.can_chat&&<div className="crew-chat-pages">{before&&<button type="button" onClick={()=>setBefore(null)}>Back to latest</button>}{data.has_older&&<button type="button" onClick={()=>setBefore(data.messages[0]?.id??null)}>Older messages</button>}</div>}

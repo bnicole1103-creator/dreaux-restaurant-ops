@@ -1,3 +1,4 @@
+import {HomeSalesQuick} from './HomeSalesQuick'
 import {HomeDailyChallenge} from './HomeDailyChallenge'
 import {LayoutSection} from './PageLayout'
 import {QuestBadgeDesigner} from './QuestBadgeDesigner'
@@ -11,7 +12,7 @@ import {PageWord} from './PageDesign'
 import {DecalControls} from './DecalControls'
 import {ProfileNextShift} from './ProfileNextShift'
 import {AccessSection} from './AppAccess'
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
 import {supabase} from '../lib/supabase'
 import {personalThemes,personalDecals,defaultPersonalConfig,safePersonalConfig,personalSpaceStyle,type PersonalConfig} from '../lib/personalSpace'
 import {personalStickerBank} from '../lib/stickerBank'
@@ -19,6 +20,7 @@ import {wallPatterns} from '../lib/chatWallStyle'
 import './PersonalSpace.css'
 import './HomeResponsive.css'
 import './HomeHeaderLayout.css'
+const SalesTargetSetup=lazy(()=>import('../pages/SalesTargetsPage').then(module=>({default:module.SalesTargetsPage})))
 type Space={config:PersonalConfig;version:number;user_id:string;name:string;photo:string|null}
 async function call(name:string,args:Record<string,unknown>){const c=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;try{const r=await Promise.race([supabase.rpc(name,args).abortSignal(c.signal),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{c.abort();reject(Error('Your profile customization did not respond. Reload to check the saved version.'))},25000)})]);if(r.error)throw r.error;return r.data}finally{if(timer)clearTimeout(timer)}}
 export function PersonalDecor({config}:{config:unknown}){const c=safePersonalConfig(config),motifs={none:'',sparkles:'✦ · ✧ · ✦',botanical:'❧ · ❀ · ❧',ribbon:'୨୧ · ୨୧',film:'▣ · ▣ · ▣'};return <div className={'personal-decor personal-decal-'+c.decal} aria-hidden="true">{c.decal!=='none'&&<div className="personal-decal">{motifs[c.decal]}</div>}{c.stickers.length>0&&<div className="personal-stickers">{(['left','center','right'] as const).map(spot=><div key={spot}>{c.stickers.filter(s=>s.spot===spot).map((s,i)=><span key={i} style={{fontSize:s.size,transform:`rotate(${s.rotation}deg)`}}>{personalStickerBank.find(b=>b[0]===s.id)?.[1]}</span>)}</div>)}</div>}</div>}
@@ -34,12 +36,15 @@ export function PersonalSpaceEditor({location,onSaved}:{location:string;onSaved?
 }
 export function PersonalHome({location,children,brand,quickActions}:{location:string;children:ReactNode;brand?:string;quickActions?:ReactNode}){
  const navigate=useNavigate(),access=useAppAccess()
- const [data,setData]=useState<Space|null>(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
+ const [data,setData]=useState<Space|null>(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0),[targetSetupOpened,setTargetSetupOpened]=useState(false)
  useEffect(()=>{let live=true;setError('');if(location)void call('personal_space_load',{p_location_id:location}).then(d=>{if(live)setData(d)}).catch(e=>{if(live)setError(String(e.message??e))});return()=>{live=false}},[location,refresh])
  useEffect(()=>{const update=()=>setRefresh(v=>v+1);window.addEventListener('personal-space-saved',update);return()=>window.removeEventListener('personal-space-saved',update)},[])
  return <div className="personal-home page staff-home" data-design-block="home.layout" data-layout-group="home.layout" data-layout-label="Home sections" style={data?personalSpaceStyle(data.config):undefined}>{quickActions&&<div className="home-actions-flow">{quickActions}</div>}{location&&<DesignSection as="header" className="personal-home-header" data-design-block="home.profile" data-layout-item="true" data-layout-label="My profile">{!quickActions&&<div className="personal-home-masthead"><div className="personal-profile-brand"><PageWord id="home.profile.brand">{brand||"JusTini’s New Orleans"}</PageWord></div></div>}<PersonalDecor config={data?.config}/><div className="personal-profile-top" data-design-block="home.profile.top" data-layout-group="home.profile.top" data-layout-label="Profile and sales targets"><div className="personal-identity" data-design-block="home.profile.identity" data-layout-item="true" data-layout-label="Profile identity">{data?.photo?<img src={data.photo} alt=""/>:<span className="personal-initial" aria-hidden="true">{data?.name?.charAt(0)||'✦'}</span>}<div><p><PageWord id="home.profile.label">My profile</PageWord></p><h1>{data?.name||'My Home'}</h1><small><PageWord id="home.profile.subtitle">My shift, my work, my space.</PageWord></small></div></div><AccessSection page="schedule" section="chat"><HeaderChatPreview enabled={true}/></AccessSection></div>{error&&<p role="alert">Personal theme unavailable: {error}</p>}<PersonalSpaceEditor location={location}/></DesignSection>}{location&&data?.user_id&&<div className="home-shift-quest" data-editor-ignore="true"><CrewShiftQuest
   key={location+data.user_id} location={location} user={data.user_id} canShare={access.can('schedule','chat')}
   badge={data.config?.questBadge} onShare={()=>navigate('/schedule?date='+serviceDay()+'#crew-chat',{state:{shareShiftQuest:true}})}/>
  <QuestBadgeDesigner key={location+data.user_id} location={location} current={data.config?.questBadge}/></div>}
- {location&&access.manager&&<details className="home-challenge-management"><summary>Manage Daily Challenge</summary><HomeDailyChallenge locationId={location} manageOnly/></details>}{location&&<AccessSection page="home" section="schedule"><LayoutSection id="home.nextShift" label="My next shift"><ProfileNextShift location={location}/></LayoutSection></AccessSection>}{children}</div>
+ {location&&<HomeSalesQuick location={location}/>}
+ {location&&access.manager&&access.can('settings','sales')&&<details onToggle={event=>{if(event.currentTarget.open)setTargetSetupOpened(true)}}><summary>Adjust team and employee sales targets</summary>
+  {targetSetupOpened&&<Suspense fallback={<p role="status">Loading sales target setup…</p>}><SalesTargetSetup key={location+serviceDay()} initialDate={serviceDay()} locationId={location} /></Suspense>}
+ </details>}{location&&access.manager&&<details className="home-challenge-management"><summary>Manage Daily Challenge</summary><HomeDailyChallenge locationId={location} manageOnly/></details>}{location&&<AccessSection page="home" section="schedule"><LayoutSection id="home.nextShift" label="My next shift"><ProfileNextShift location={location}/></LayoutSection></AccessSection>}{children}</div>
 }

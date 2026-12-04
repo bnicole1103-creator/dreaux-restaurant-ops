@@ -17,7 +17,7 @@ export type QuestBadgeDesign = {
   shape:keyof typeof questBadgeShapes
   title:string
 }
-export const defaultQuestBadge: QuestBadgeDesign = {icon:'trophy',color:'gold',shape:'medallion',title:'Shift Quest cleared'}
+export const defaultQuestBadge: QuestBadgeDesign = {icon:'trophy',color:'gold',shape:'medallion',title:'Shift Challenge cleared'}
 
 function hasKey<T extends object>(options:T,value:unknown): value is keyof T {
   return typeof value==='string'&&Object.prototype.hasOwnProperty.call(options,value)
@@ -29,7 +29,7 @@ export function safeQuestBadge(value:unknown):QuestBadgeDesign {
     icon:hasKey(questBadgeIcons,design?.icon)?design.icon:defaultQuestBadge.icon,
     color:hasKey(questBadgeColors,design?.color)?design.color:defaultQuestBadge.color,
     shape:hasKey(questBadgeShapes,design?.shape)?design.shape:defaultQuestBadge.shape,
-    title:typeof design?.title==='string'&&design.title.trim()?Array.from(design.title.trim()).slice(0,40).join(''):defaultQuestBadge.title,
+    title:typeof design?.title==='string'&&design.title.trim()&&design.title.trim()!=='Shift Quest cleared'?Array.from(design.title.trim()).slice(0,40).join(''):defaultQuestBadge.title,
   }
 }
 

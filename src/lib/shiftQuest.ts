@@ -1,4 +1,4 @@
-export const shiftQuestBadgeMessage = '🏆 I cleared my Shift Quest!'
+export const shiftQuestBadgeMessage = '🏆 I cleared my Shift Challenge!'
 
 export type MissionState = 'open' | 'complete' | 'unassigned' | 'unavailable'
 export type MissionProgress = { state: MissionState; detail: string }

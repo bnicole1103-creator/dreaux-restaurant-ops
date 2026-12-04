@@ -46,7 +46,7 @@ export function CrewBadgeWall({location,date,revision}: {location:string;date:st
     <h3>Badge Wall</h3>
     {error?<p role="alert">Couldn’t load shared badges. <button type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>
       :badges===null?<p role="status">Loading shared badges…</p>
-      :badges.length===0?<p>No Shift Quest badges shared for this day yet.</p>
+      :badges.length===0?<p>No Shift Challenge badges shared for this day yet.</p>
       :<ul>{badges.map(badge=><li key={badge.user_id}><QuestBadgeMark design={badge.design}/>
         <div><strong>{badge.name}</strong><small>{safeQuestBadge(badge.design).title} · Shared in chat</small></div>
       </li>)}</ul>}
