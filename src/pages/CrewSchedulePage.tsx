@@ -90,7 +90,7 @@ function CrewRoom({location,date,onDate,fullSchedule,onScheduleToggle}:{location
  return <>
  {data?.can_crew&&<WeekSchedule location={location} date={date} refresh={weekRefresh}
   disabled={busy||scheduleBusy} onDate={changeDay} expanded={fullSchedule} onToggle={onScheduleToggle}/>}
- {data&&(data.can_crew||data.can_chat)&&<CrewQuestProgress key={location+date} location={location} day={date}/>}
+ {data&&(data.can_crew||data.can_chat)&&<CrewQuestProgress key={location+date} location={location} day={date} onAward={()=>setBadgeRefresh(value=>value+1)}/>}
  <div className="crew-day-controls"><button type="button" aria-label="Previous day" disabled={busy||scheduleBusy} onClick={()=>changeDay(addDays(date,-1))}>←</button><label>Shift date<input type="date" value={date} min={addDays(calendarToday(),-366)} max={addDays(calendarToday(),366)} disabled={busy||scheduleBusy} onChange={e=>changeDay(e.target.value)}/></label><button type="button" aria-label="Next day" disabled={busy||scheduleBusy} onClick={()=>changeDay(addDays(date,1))}>→</button><button type="button" disabled={busy||scheduleBusy} onClick={()=>changeDay(calendarToday())}>Today</button></div>
  <h2>{dateLabel(date)}</h2><p className="crew-intro">Your crew, your shift, your conversation.</p>
  {loading&&<p role="status">Loading the crew room…</p>}{error&&<p className="crew-alert" role="alert">{error} <button type="button" onClick={()=>void load()}>Retry</button></p>}{actionError&&<p className="crew-alert" role="alert">{actionError}</p>}{notice&&<p role="status">{notice}</p>}

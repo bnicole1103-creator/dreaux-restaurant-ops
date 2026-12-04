@@ -65,3 +65,8 @@
 .crew-badge-wall h3, .crew-badge-wall p { margin: 0; }
 .crew-badge-wall small { display: block; }
 .crew-badge-wall svg { flex-shrink: 0; }
+
+.crew-mission-detail-button {grid-column:1/-1;display:grid;grid-template-columns:auto 1fr;gap:.35rem .55rem;width:100%;text-align:left;align-items:center;}
+.crew-mission-detail-button small {grid-column:1/-1;}
+.crew-mission-staff {list-style:none;padding:0;}
+.crew-mission-staff li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem 0;}
