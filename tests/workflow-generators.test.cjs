@@ -19,6 +19,12 @@ const q={prompt:'Which garnish finishes the recipe?',category:'Recipe',options:[
 const parsed=quiz.parseQuiz(response({title:'Today',questions:[q],warnings:[]}),q.source_quote,10);
 assert.equal(parsed.questions.length,1);
 assert.throws(()=>quiz.verifyQuiz(response({checks:[{index:0,supported:false,correct_answer:''}]}),parsed),/could not confirm/);
+const currentSource='Finish with lemon. Use 1 oz of cognac.'
+const auditInput=JSON.parse(quiz.verificationRequest('test',currentSource,parsed.questions,['Which garnish is used?']).input[0].content);
+assert.equal(auditInput.source,currentSource);
+assert.equal(auditInput.questions[0].evidence,'Finish with lemon.');
+assert.equal(auditInput.recent_questions[0],'Which garnish is used?');
+assert.throws(()=>quiz.parseQuiz(response({title:'Updated',questions:[q],warnings:[]}),'Finish with orange.',10),/specific/);
 const verified=quiz.verifyQuiz(response({checks:[{index:0,supported:true,correct_answer:'Lemon'}]}),parsed);
 assert.equal(verified.questions[0].options[verified.questions[0].correct],'Lemon');
 console.log('11 script, novelty, source and answer checks passed');

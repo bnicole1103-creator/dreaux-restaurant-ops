@@ -1,0 +1,19 @@
+html:has(.pull-to-refresh-status) {
+  overscroll-behavior-y: contain;
+}
+
+.pull-to-refresh-status {
+  position: fixed;
+  z-index: 1000;
+  top: calc(env(safe-area-inset-top) + 9rem);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 2rem);
+  padding: .45rem .85rem;
+  border: 1px solid var(--app-border, #d8c3ab);
+  border-radius: 2rem;
+  background: var(--app-card, #fff8ef);
+  color: var(--app-text, #3b281d);
+  box-shadow: 0 3px 12px #0002;
+  pointer-events: none;
+}
