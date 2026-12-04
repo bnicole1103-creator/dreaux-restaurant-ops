@@ -189,9 +189,9 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const { done, assigned, cleared } = questProgress(enabled.map(mission => data?.[mission.key] ?? unavailable))
   if (scheduled && !enabled.length && !badgeData?.awards.length && !badgeData?.missions.some(mission=>mission.mission_key.startsWith("custom:")) && !access.manager) return null
 
-  return <section className={compact?"crew-quest crew-quest-compact":"crew-quest"} aria-label={compact?"My quest progress":"Shift Quest"} data-cleared={cleared}>
+  return <section className={compact?"crew-quest crew-quest-compact":"crew-quest"} aria-label={compact?"My challenge progress":"Shift Challenge"} data-cleared={cleared}>
     <header>
-      <div><h3>{compact?'My quest progress':'Shift Quest'}</h3><small>{serviceDateLabel(day)}</small></div>
+      <div><h3>{compact?'My challenge progress':'Shift Challenge'}</h3><small>{serviceDateLabel(day)}</small></div>
       <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh progress</button>
     </header>
     {access.manager&&!compact&&<Link to="/settings/mission-badges">Manage mission badges →</Link>}
@@ -215,7 +215,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
           </li>
         })}
       </ul>
-      <Link to="/">Open Shift Quest on Home →</Link>
+      <Link to="/">Open Shift Challenge on Home →</Link>
     </> : <ul>
       {enabled.map(({ key, label, icon: Icon, path, action }) => {
         const progress = data?.[key]

@@ -22,7 +22,7 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
    if(!prior.includes(questDraft.message)){
     const next=prior.trim()?prior+'\n'+questDraft.message:questDraft.message
     if(next.length<=2000){setBody(next);setError('')}
-    else setError('Shorten your draft to add the Shift Quest badge.')
+    else setError('Shorten your draft to add the Shift Challenge badge.')
    }
    element.scrollIntoView({block:'center',behavior:'auto'})
    element.focus({preventScroll:true})

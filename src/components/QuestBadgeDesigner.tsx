@@ -37,7 +37,7 @@ export function QuestBadgeDesigner({location,current}:{location:string;current?:
   finally{lock.current=false;setBusy(false)}
  }
  return <details className="quest-badge-designer">
-  <summary>Design my Shift Quest badge</summary>
+  <summary>Design my Shift Challenge badge</summary>
   <fieldset disabled={busy}>
    <div className="quest-badge-designer-fields">
     <label>Badge name<input value={design.title} maxLength={40} onChange={e=>change({title:e.target.value})}/></label>
