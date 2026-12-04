@@ -34,8 +34,10 @@ export function calculateTargets(date:string,inputs:TargetInputs,shifts:SalesShi
  if(!Number.isFinite(Number(inputs.settings.bar_percent))||Number(inputs.settings.bar_percent)<0||Number(inputs.settings.bar_percent)>100||!Number.isFinite(Number(inputs.settings.growth_percent))||Number(inputs.settings.growth_percent)<-100||Number(inputs.settings.growth_percent)>300)issues.push('Enter valid allocation and growth percentages.');
  const average=entry?Number(entry.total)/6:missing.length?0:days.reduce((n,d)=>n+byDate.get(d)!,0)/6;
  const totalCents=Math.round(average*(1+Number(inputs.settings.growth_percent)/100)*100);
- const barCents=Math.round(totalCents*Number(inputs.settings.bar_percent)/100),floorCents=totalCents-barCents;
  const eligible=shifts.filter(s=>shiftGroup(s,inputs)!=='exclude');
+ const hasSellingHours=(group:TargetGroup)=>eligible.some(s=>shiftGroup(s,inputs)===group&&(shiftHours(s,inputs)??0)>0)
+ const barCents=!hasSellingHours('bar')?0:!hasSellingHours('floor')?totalCents:Math.round(totalCents*Number(inputs.settings.bar_percent)/100)
+ const floorCents=totalCents-barCents;
  for(const s of eligible){if(shiftHours(s,inputs)===0)continue;if(s.assigned!==true||!s.employee_key)issues.push(`${s.name}: this shift is unassigned or needs the updated schedule connection.`);if(shiftHours(s,inputs)==null)issues.push(`${s.name}: enter expected hours for this shift.`)}
  const rows:{key:string;name:string;group:TargetGroup;hours:number;target:number}[]=[];
  for(const [group,cents] of [['bar',barCents],['floor',floorCents]] as const){
