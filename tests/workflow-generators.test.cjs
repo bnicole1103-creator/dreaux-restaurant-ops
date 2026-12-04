@@ -27,4 +27,26 @@ assert.equal(auditInput.recent_questions[0],'Which garnish is used?');
 assert.throws(()=>quiz.parseQuiz(response({title:'Updated',questions:[q],warnings:[]}),'Finish with orange.',10),/specific/);
 const verified=quiz.verifyQuiz(response({checks:[{index:0,supported:true,correct_answer:'Lemon'}]}),parsed);
 assert.equal(verified.questions[0].options[verified.questions[0].correct],'Lemon');
-console.log('11 script, novelty, source and answer checks passed');
+async function checkRefill(){
+ const first=parsed.questions[0];
+ const second={...first,prompt:'How much cognac goes into the drink?'};
+ const recent=['Which pastry contains white chocolate?'];
+ const rounds=[];
+ const filled=await quiz.fillQuiz(2,recent,async (count,excluded,refill)=>{
+  rounds.push([count,Array.from(excluded),refill]);
+  return {...parsed,questions:refill?[first,second]:[first]};
+ });
+ assert.deepEqual(rounds,[[2,recent,false],[1,[first.prompt,...recent],true]]);
+ assert.deepEqual(Array.from(filled.questions.map(question=>question.prompt)),[first.prompt,second.prompt]);
+ const partial=await quiz.fillQuiz(3,recent,async(_count,_excluded,refill)=>{
+  if(refill)throw Error('Timeout');
+  return parsed;
+ });
+ assert.equal(partial.questions.length,1);
+ assert.match(partial.warnings[0],/Requested 3 questions\. 1 passed/);
+ await assert.rejects(quiz.fillQuiz(2,recent,async()=>({...parsed,questions:[]})),/No new questions/);
+ const empty=quiz.verifyQuiz(response({checks:[{index:0,supported:false,correct_answer:''}]}),parsed,true);
+ assert.equal(empty.questions.length,0);
+ console.log('Quiz refill, novelty, source, and answer checks passed');
+}
+checkRefill().catch(error=>{console.error(error);process.exitCode=1});

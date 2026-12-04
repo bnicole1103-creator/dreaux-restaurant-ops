@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { requestBody,parseQuiz,verificationRequest,verifyQuiz,freshQuestions } from './generate.ts'
+import { requestBody,parseQuiz,verificationRequest,verifyQuiz,freshQuestions,fillQuiz } from './generate.ts'
 const version='2026-12-04-source-v4'
 const baseHeaders={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,x-client-info,apikey,content-type,x-retry-count,traceparent,tracestate,baggage','Access-Control-Allow-Methods':'POST,OPTIONS','Content-Type':'application/json'}
 Deno.serve(async(req:Request)=>{
@@ -20,7 +20,7 @@ Deno.serve(async(req:Request)=>{
   const responseVersion=input.generator_version===version?version:'2026-11-02-varied-v3'
   const request_id=input.request_id??crypto.randomUUID()
   if(typeof request_id!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(request_id))throw Error('Invalid generation request.')
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({date,title,body,count,answer_policy:version})))
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify({date,title,body,count,answer_policy:version+'-refill'})))
   const signature=Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('')
   const cached=await client.rpc('quiz_generated_result',{p_location_id:location_id,p_request_id:request_id,p_signature:signature})
   // Some installations have the question bank but lack the newer generated-result RPCs.
@@ -35,21 +35,26 @@ Deno.serve(async(req:Request)=>{
   const recentSince=new Date(Date.parse(today+'T12:00:00Z')-30*86400000).toISOString().slice(0,10)
   const since=new Date(Date.parse(date+'T12:00:00Z')-30*86400000).toISOString().slice(0,10)
   const recentPrompts=[...new Set((Array.isArray(bank.data)?bank.data:[]).filter((x:any)=>typeof x.quiz_date==='string'&&((x.quiz_date>=since&&x.quiz_date<=date)||(x.quiz_date>=recentSince&&x.quiz_date<=today))).map((x:any)=>x.question?.prompt).filter((x:any)=>typeof x==='string'&&x.length<=2000))].slice(0,120) as string[]
-  const candidateCount=Math.min(30,count+6)
-  const response=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(requestBody(Deno.env.get('QUIZ_GENERATION_MODEL')??'gpt-4.1-mini',title,body,date,candidateCount,recentPrompts)),signal:AbortSignal.timeout(60000)})
-  if(!response.ok){
-   let detail:any={};try{detail=await response.json()}catch{}
-   const code=String(detail?.error?.code??'unknown').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,80)
-   console.error('Quiz generation: OpenAI rejected request',JSON.stringify({status:response.status,code}))
-  }
-  if(!response.ok)return send({error:response.status===429?'The AI service is unavailable or its API quota is exhausted. Check your API billing or try again later.':'Quiz generation failed. Check the OpenAI key and try again.'},502)
-  const candidate=parseQuiz(await response.json(),body,candidateCount)
-  candidate.questions=freshQuestions(candidate.questions,recentPrompts)
-  if(!candidate.questions.length)return send({error:"The source only produced repeats of recent questions. Add different recipe details, menu comparisons or service situations."},422)
-  const audit=await fetch('https://api.openai.com/v1/responses',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(verificationRequest(Deno.env.get('QUIZ_VERIFICATION_MODEL')??'gpt-4.1',body,candidate.questions,recentPrompts)),signal:AbortSignal.timeout(45000)})
-  if(!audit.ok)return send({error:'Answer verification is unavailable. No generated questions were saved; please try again.'},502)
-  const audited=verifyQuiz(await audit.json(),candidate)
-  const generated={...audited,questions:audited.questions.slice(0,count).map(({source_quote,...question})=>question),warnings:[...audited.warnings,...(audited.questions.length<count?[`Requested ${count}; ${audited.questions.length} fresh, source-checked questions were available. Add more substantive source content for a larger quiz.`]:[])].slice(0,10)}
+  const deadline=Date.now()+100000
+  const ask=(payload:unknown,maxMs:number)=>fetch('https://api.openai.com/v1/responses',{
+   method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+   body:JSON.stringify(payload),signal:AbortSignal.timeout(Math.max(1,Math.min(maxMs,deadline-Date.now())))
+  })
+  const filled=await fillQuiz(count,recentPrompts,async(shortfall,excluded,refill)=>{
+   const candidateCount=Math.min(30,shortfall+(refill?3:6))
+   const response=await ask(requestBody(Deno.env.get('QUIZ_GENERATION_MODEL')??'gpt-4.1-mini',title,body,date,candidateCount,excluded,refill),refill?25000:48000)
+   if(!response.ok){
+    console.error('Quiz generation: OpenAI rejected request',response.status)
+    throw Error(response.status===429?'The AI service is unavailable or its API quota is exhausted. Try again later.':'Quiz generation failed. Try again.')
+   }
+   const candidate=parseQuiz(await response.json(),body,candidateCount,true)
+   candidate.questions=freshQuestions(candidate.questions,excluded)
+   if(!candidate.questions.length)return candidate
+   const audit=await ask(verificationRequest(Deno.env.get('QUIZ_VERIFICATION_MODEL')??'gpt-4.1',body,candidate.questions,excluded),refill?20000:35000)
+   if(!audit.ok)throw Error('Answer verification is unavailable. Try again.')
+   return verifyQuiz(await audit.json(),candidate,true)
+  })
+  const generated={...filled,questions:filled.questions.map(({source_quote,...question})=>question)}
   if(useBankImport){
    const bankTitle=generated.title.slice(0,160)+' · '+request_id
    const imported=await client.rpc('quiz_bank_import',{p_location_id:location_id,p_date:date,p_title:bankTitle,p_questions:generated.questions})

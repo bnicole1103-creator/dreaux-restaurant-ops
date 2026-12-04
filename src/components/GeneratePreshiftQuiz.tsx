@@ -11,7 +11,7 @@ import { validGeneratedQuiz } from '../lib/generatedQuiz'
 import type { GeneratedQuiz } from '../lib/generatedQuiz'
 import './GeneratedQuizModal.css'
 import { WorkflowTabs } from './WorkflowTabs'
-export function QuizDraftModal({draft,onClose}:{draft:GeneratedQuiz;onClose:()=>void}) {
+export function QuizDraftModal({draft,onClose,requestedCount}:{draft:GeneratedQuiz;onClose:()=>void;requestedCount?:number}) {
  const release=usePrepareRelease()
  const dialog=useRef<HTMLDialogElement>(null)
  const state=useRef({dirty:false,busy:true})
@@ -30,6 +30,10 @@ export function QuizDraftModal({draft,onClose}:{draft:GeneratedQuiz;onClose:()=>
  },[])
  return createPortal(<dialog ref={dialog} className="generated-quiz-modal" aria-label="Quiz editor">
   <button type="button" className="generated-quiz-close" onClick={close}><PageWord id="sectioncopy.d6258ce5a3f0b5d7ca6d">{"Close quiz editor"}</PageWord></button>
+  {requestedCount!==undefined&&<p className="generated-quiz-count" role="status">
+   <strong>{draft.questions.length} of {requestedCount} questions generated</strong>
+   {draft.questions.length<requestedCount&&<>. Only questions that passed the source and duplicate checks are included.</>}
+  </p>}
   {draft.warnings.map((w,i)=><p role="status" key={i}>{w}</p>)}
   <QuizBuilderPage publishedView={draft.date<=quizToday()} initialDate={draft.date} generatedDraft={draft}
    onStateChange={s=>{state.current=s}}/>
@@ -115,6 +119,6 @@ export function GeneratePreshiftQuiz({location,date,title,body,disabled,allowPas
   <p><PageWord id="sectioncopy.ecb0e61eb781235f59d9">{"Generated answers are checked against the source before questions are saved to the question bank by subject and source date. The quiz itself remains a draft until you save or publish. The generator avoids the last 30 days of saved questions and checks extra candidates before returning your requested count. Limited or repetitive source material may produce fewer questions."}</PageWord></p>
   </div>
   {error&&<p role="alert">{error}</p>}
-  {draft&&<QuizDraftModal draft={draft} onClose={()=>{setDraft(null);onSaved?.()}}/>}
+  {draft&&<QuizDraftModal draft={draft} requestedCount={count} onClose={()=>{setDraft(null);onSaved?.()}}/>}
  </DesignSection>
 }
