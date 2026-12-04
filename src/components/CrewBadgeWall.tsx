@@ -3,7 +3,7 @@ import {QuestBadgeMark} from './QuestBadgeDesigner'
 import {safeQuestBadge} from '../lib/questBadgeDesign'
 import { supabase } from '../lib/supabase'
 
-type Badge = { user_id: string; name: string; shared_at: string; design?:unknown }
+type Badge = { user_id: string; name: string; shared_at: string; mission?:string; design?:unknown }
 
 export function CrewBadgeWall({location,date,revision}: {location:string;date:string;revision:number}) {
   const [badges,setBadges] = useState<Badge[] | null>(null)
@@ -44,11 +44,11 @@ export function CrewBadgeWall({location,date,revision}: {location:string;date:st
 
   return <section className="crew-badge-wall" aria-label="Badge Wall">
     <h3>Badge Wall</h3>
-    {error?<p role="alert">Couldn’t load shared badges. <button type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>
-      :badges===null?<p role="status">Loading shared badges…</p>
-      :badges.length===0?<p>No Shift Challenge badges shared for this day yet.</p>
-      :<ul>{badges.map(badge=><li key={badge.user_id}><QuestBadgeMark design={badge.design}/>
-        <div><strong>{badge.name}</strong><small>{safeQuestBadge(badge.design).title} · Shared in chat</small></div>
+    {error?<p role="alert">Couldn’t load badges. <button type="button" onClick={()=>setRetry(v=>v+1)}>Retry</button></p>
+      :badges===null?<p role="status">Loading badges…</p>
+      :badges.length===0?<p>No Shift Challenge badges for this day yet.</p>
+      :<ul>{badges.map(badge=><li key={badge.user_id+':'+(badge.mission??'shared')}><QuestBadgeMark design={badge.design}/>
+        <div><strong>{badge.name}</strong><small>{safeQuestBadge(badge.design).title} · {badge.mission?'Awarded by management':'Shared in chat'}</small></div>
       </li>)}</ul>}
   </section>
 }
