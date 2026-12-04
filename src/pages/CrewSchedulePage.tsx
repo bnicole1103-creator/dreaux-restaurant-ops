@@ -1,6 +1,7 @@
 import {CrewBadgeWall} from '../components/CrewBadgeWall'
 import {shiftQuestBadgeMessage} from '../lib/shiftQuest'
 import {CrewShiftQuest} from '../components/CrewShiftQuest'
+import {CrewQuestProgress} from '../components/CrewQuestProgress'
 import {moods} from '../lib/crewMoods'
 import {MediaLinkText} from '../components/MediaLinkText'
 import {CrewChatComposer} from '../components/CrewChatComposer'
@@ -33,9 +34,23 @@ function WeekSchedule({location,date,refresh,disabled,onDate,expanded,onToggle}:
  const days=weekDays(date),start=days[0],end=days[6]
  const [week,setWeek]=useState<Record<string,{crew:Crew[];synced:boolean;error:string|null}>>({}),[loading,setLoading]=useState(true)
  useEffect(()=>{let active=true;setLoading(true);void Promise.all(days.map(async day=>{try{const room=await rpc<RoomData>('crew_room_load',{p_location_id:location,p_date:day,p_before:null});return [day,{crew:room.crew,synced:!!room.synced_at,error:room.schedule_error}] as const}catch(e){return [day,{crew:[],synced:false,error:message(e)}] as const}})).then(rows=>{if(active){setWeek(Object.fromEntries(rows));setLoading(false)}});return()=>{active=false}},[location,start,refresh])
+ const selectedDay=week[date]
  return <section data-design-block="schedule.week" data-layout-item="true" data-layout-label="Weekly schedule" className="crew-week" aria-label="Weekly staff schedule"><div className="crew-week-heading"><div><p className="eyebrow">Weekly schedule</p><h2>{dateLabel(start,true)} – {dateLabel(end,true)}</h2></div><div className="crew-week-nav"><button type="button" aria-label="Previous week" disabled={disabled||addDays(start,-7)<addDays(calendarToday(),-366)} onClick={()=>onDate(addDays(date,-7))}>←</button><button type="button" aria-label="Next week" disabled={disabled||addDays(end,7)>addDays(calendarToday(),366)} onClick={()=>onDate(addDays(date,7))}>→</button></div></div><p className="crew-meta">All shifts shown in Central time. Choose a day to open its Crew Wall.{loading?' Updating the week…':''}</p><div className="crew-week-preview" aria-label="Weekly schedule preview">{days.map(day=><button key={day} type="button" disabled={disabled} aria-pressed={day===date} onClick={()=>onDate(day)}>
  <strong>{dateLabel(day,true)}</strong><small>{week[day]?.error?'Unavailable':!week[day]?'Loading…':week[day].crew.length?week[day].crew.length+' shifts':week[day].synced?'Off':'Not synced'}</small>
- </button>)}</div><details className="crew-schedule-dropdown" open={expanded} onToggle={event=>onToggle(event.currentTarget.open)}>
+ </button>)}</div>
+ <div className="crew-day-preview" aria-label={'Scheduled staff for '+dateLabel(date)}>
+  <h3>Scheduled staff · {dateLabel(date,true)}</h3>
+  {!selectedDay?<p>Loading scheduled staff…</p>:selectedDay.error?<p>Schedule unavailable.</p>:selectedDay.crew.length===0?<p>{selectedDay.synced?'No staff scheduled.':'Schedule has not synced.'}</p>:
+   <ul>{selectedDay.crew.map(shift=>{
+    const role=shift.role??''
+    const tone=/bar/i.test(role)?'bar':/server|wait/i.test(role)?'server':/host/i.test(role)?'host':'other'
+    return <li key={shift.id}>
+     <span><strong>{shift.name}</strong>{role&&<small>{role}</small>}</span>
+     <span className="crew-preview-hours" data-tone={tone}>{shiftClock(shift.start)} – {shift.close?'Close':shift.business_decline?'Business decline':shiftClock(shift.end)}</span>
+    </li>
+   })}</ul>}
+ </div>
+ <details className="crew-schedule-dropdown" open={expanded} onToggle={event=>onToggle(event.currentTarget.open)}>
  <summary>Full schedule</summary><div className="crew-week-days">{days.map(day=><button className="crew-week-day" type="button" key={day} aria-pressed={day===date} aria-label={'View '+dateLabel(day)} disabled={disabled} onClick={()=>onDate(day)}><span className="crew-week-date">{new Date(day+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'America/Chicago',weekday:'short',day:'numeric'})}{day===calendarToday()&&<small>Today</small>}</span>{week[day]?.error?<span className="crew-week-empty">Schedule unavailable</span>:week[day]?.crew.length?week[day].crew.map(shift=><span className="crew-week-shift" key={shift.id}><strong>{shift.name}</strong><small>{[shift.role,shift.station].filter(Boolean).join(' · ')}</small><small>{shiftClock(shift.start)} – {shift.close?'Close':shift.business_decline?'Business decline':shiftClock(shift.end)}</small></span>):<span className="crew-week-empty">{!week[day]?'Loading…':week[day].synced?'Off':'Not synced'}</span>}</button>)}</div></details></section>
 }
 async function smallPhoto(file:File){
@@ -81,6 +96,7 @@ function CrewRoom({location,date,onDate,fullSchedule,onScheduleToggle}:{location
  return <>
  {data?.can_crew&&<WeekSchedule location={location} date={date} refresh={weekRefresh}
   disabled={busy||scheduleBusy} onDate={changeDay} expanded={fullSchedule} onToggle={onScheduleToggle}/>}
+ {data&&(data.can_crew||data.can_chat)&&<CrewQuestProgress key={location+date} location={location} day={date}/>}
  <div className="crew-day-controls"><button type="button" aria-label="Previous day" disabled={busy||scheduleBusy} onClick={()=>changeDay(addDays(date,-1))}>←</button><label>Shift date<input type="date" value={date} min={addDays(calendarToday(),-366)} max={addDays(calendarToday(),366)} disabled={busy||scheduleBusy} onChange={e=>changeDay(e.target.value)}/></label><button type="button" aria-label="Next day" disabled={busy||scheduleBusy} onClick={()=>changeDay(addDays(date,1))}>→</button><button type="button" disabled={busy||scheduleBusy} onClick={()=>changeDay(calendarToday())}>Today</button></div>
  <h2>{dateLabel(date)}</h2><p className="crew-intro">Your crew, your shift, your conversation.</p>
  {loading&&<p role="status">Loading the crew room…</p>}{error&&<p className="crew-alert" role="alert">{error} <button type="button" onClick={()=>void load()}>Retry</button></p>}{actionError&&<p className="crew-alert" role="alert">{actionError}</p>}{notice&&<p role="status">{notice}</p>}
@@ -90,8 +106,8 @@ function CrewRoom({location,date,onDate,fullSchedule,onScheduleToggle}:{location
  </>}
  {data&&(data.can_crew||data.can_chat)&&<section data-design-block="schedule.crew.chat" data-layout-item="true" data-layout-label="Crew chat and daily crew" className="crew-wall" id="crew-chat" aria-label="Staff chat and daily crew"><div className="crew-heading"><h2>Staff chat <span className="crew-room-count">{people.length} in the crew</span></h2>{data.can_crew&&<button type="button" disabled={syncing||busy} onClick={()=>void sync()}>{syncing?'Refreshing…':'Refresh 7shifts'}</button>}</div>
  {(syncError||data.schedule_error)&&<p role="alert">{syncError||data.schedule_error}</p>}<p className="crew-meta"><span className="crew-room-dot" aria-hidden="true"/> Shift room · {dateLabel(date,true)} · Updates every 8 seconds</p>
- {data.can_chat&&(date===calendarToday()||date===serviceDay())&&data.me&&<CrewShiftQuest compact key={data.me} location={location} user={data.me} badge={safePersonalConfig(data.my_personal_space).questBadge}
-  canShare={data.can_chat&&data.chat_name_ready!==false&&!busy} onShare={message=>setQuestDraft({message})}/>}
+ {data.can_chat&&date===serviceDay()&&data.me&&<details><summary>My quest and badge</summary><CrewShiftQuest compact key={data.me} location={location} user={data.me} badge={safePersonalConfig(data.my_personal_space).questBadge}
+  canShare={data.can_chat&&data.chat_name_ready!==false&&!busy} onShare={message=>setQuestDraft({message})}/></details>}
  {data.can_chat&&<CrewBadgeWall key={location+date} location={location} date={date} revision={badgeRefresh}/>}
  {data.can_chat&&<div className="crew-chat-pages">{before&&<button type="button" onClick={()=>setBefore(null)}>Back to latest</button>}{data.has_older&&<button type="button" onClick={()=>setBefore(data.messages[0]?.id??null)}>Older messages</button>}</div>}
  <div className="crew-list" aria-label="Crew chat rows">{people.map(person=>{const badge=moods.find(m=>m[0]===person.mood);const shifts=data.crew.filter(s=>person.user_id?s.user_id===person.user_id:(s.employee_key??s.id)===(person.employee_key??person.id));const mine=person.user_id===data.me;const posts=data.messages.filter(m=>m.user_id===person.user_id);const decor=person.personal_space??posts[posts.length-1]?.personal_space??(mine?data.my_personal_space:undefined);const style=person.wall_style??posts[posts.length-1]?.wall_style??(mine?data.my_wall_style:undefined);return <article className={'crew-card crew-person-row personal-row'+(params.get('speaker')===person.user_id?' crew-speaker-selected':'')} data-crew-speaker={person.user_id??undefined} tabIndex={-1} style={decor?personalSpaceStyle(decor):undefined} key={person.user_id??person.employee_key??person.id}><Avatar photo={person.photo} name={person.name}/><div className="crew-person-details crew-person-personal" style={data.can_chat?profileWallStyle(style):undefined}><PersonalDecor config={decor}/><h3><TeamProfileName locationId={location} userId={person.user_id} employeeKey={person.employee_key} name={person.name}><span style={data.can_chat?nameStyle(style):undefined}>{person.name}</span></TeamProfileName>{mine?' · You':''}</h3><div className="crew-bubble">{badge?<span>{badge[1]} {badge[2]}</span>:<span>No thoughts shared yet</span>}{person.thought&&<p>{person.thought}</p>}</div>{shifts.map(s=><div className="crew-shift" key={s.id}><strong>{s.role}{s.station?' · '+s.station:''}</strong><span>{shiftClock(s.start)} – {s.close?'Close':s.business_decline?'Business decline':shiftClock(s.end)}</span></div>)}{!shifts.length&&<small>Not scheduled today · joining the chat</small>}{!person.user_id&&<small>App profile not linked yet</small>}</div><div className="crew-person-note crew-row-chat crew-chat" style={data.can_chat?chatWallBackground(style):undefined}>

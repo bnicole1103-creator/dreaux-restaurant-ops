@@ -29,3 +29,13 @@
 .crew-week-preview {display:flex;gap:.5rem;overflow-x:auto;padding:.25rem 0;}
 .crew-week-preview button {display:grid;gap:.2rem;min-width:6rem;min-height:44px;flex:1;}
 .crew-week-preview button[aria-pressed=true] {border-color:var(--app-accent);background:var(--app-background);}
+
+.crew-day-preview {margin:.75rem 0;}
+.crew-day-preview h3 {margin:0 0 .45rem;}
+.crew-day-preview ul {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.45rem;margin:0;padding:0;list-style:none;}
+.crew-day-preview li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.35rem .65rem;padding:.45rem .55rem;border:1px solid var(--app-border);border-radius:.5rem;}
+.crew-day-preview li small {display:block;}
+.crew-preview-hours {display:inline-block;padding:.2rem .45rem;border-radius:.45rem;background:#ebe7e1;color:#352c25;}
+.crew-preview-hours[data-tone="bar"] {background:#eadcf7;color:#43275c;}
+.crew-preview-hours[data-tone="server"] {background:#d5e9ff;color:#1c416a;}
+.crew-preview-hours[data-tone="host"] {background:#d9eddf;color:#214a33;}
