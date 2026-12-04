@@ -15,9 +15,9 @@ export function IndividualTargetEditor({location,date,disabled,onSaved,pendingSe
  const release=usePrepareRelease()
  const lock=useRef(false)
  const savedRows=Object.values((data?.allocation.rows??[]).reduce<Record<string,Row>>((all,r)=>{const key=r.group+':'+r.employee_key;if(!all[key])all[key]={...r,target:0};all[key].target+=Number(r.target);return all},{}))
- const rows=allocationPreview?.ready?allocationPreview.rows.map(r=>({employee_key:r.key,name:r.name,group:r.group,target:r.target})):savedRows
+ const rows=allocationPreview===undefined?savedRows:allocationPreview?.rows.map(r=>({employee_key:r.key,name:r.name,group:r.group,target:r.target}))??[]
  const teamTarget=allocationPreview?.ready?allocationPreview.total:Number(data?.allocation.team_target??0)
- const previewReady=allocationPreview?.ready??!!data?.allocation.ready
+ const previewReady=allocationPreview===undefined?!!data?.allocation.ready:!!allocationPreview?.ready
  const pool=(row:Row)=>row.group==='bar'?calculated?.bar??0:calculated?.floor??0
  const keyOf=(row:Row)=>row.group+':'+row.employee_key
  const baseline=(row:Row)=>calculated?.rows.find(r=>r.group===row.group&&r.key===row.employee_key)?.target??row.target
