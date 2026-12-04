@@ -1,3 +1,4 @@
+import {PullToRefresh} from './PullToRefresh'
 import {DirectMessages} from './DirectMessages'
 import {AppThemeRuntime} from './AppThemeRuntime'
 import {useAppAccess} from './AppAccess'
@@ -173,6 +174,7 @@ export function AppShell({
 
       <nav data-design-block="section.c1754735109ac4f13c9e" className="desktop-nav" aria-label="Main navigation"><p className="nav-section-label"><PageWord id="sectioncopy.caee5cd3478c41a41029">{"Your shift"}</PageWord></p>{primary.map(navItem)}<p className="nav-section-label"><PageWord id="sectioncopy.20c5d63d03cf302ecd1a">{"Workspace"}</PageWord></p>{extras.map(navItem)}</nav>
       <main ref={content} id="app-main" tabIndex={-1} data-design-block="copy.60535db1b6f53b61.1" className="app-content">
+        <PullToRefresh content={content} page={pathname}/>
         {offline && <p role="status"><PageWord id="sectioncopy.bf2a7186a2c1ce67fd80">{"You’re offline. Reconnect before saving or refreshing."}</PageWord></p>}
         {signOutError && <p role="alert">{signOutError}</p>}
         <AppStickerDecorations />
