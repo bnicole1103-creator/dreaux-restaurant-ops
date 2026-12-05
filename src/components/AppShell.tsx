@@ -10,7 +10,7 @@ import { PageWord } from "./PageDesign"
 import { ScreenText } from "./ScreenText"
 import { AppearanceHeader } from './AppearanceHeader'
 import '../pages/WarmTheme.css'
-import { useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { Suspense, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { useLocation } from 'react-router-dom'
 import {AppStickerDecorations} from './StickerDecorations'
 import { PageRecovery } from './PageRecovery'
@@ -178,7 +178,7 @@ export function AppShell({
         {offline && <p role="status"><PageWord id="sectioncopy.bf2a7186a2c1ce67fd80">{"You’re offline. Reconnect before saving or refreshing."}</PageWord></p>}
         {signOutError && <p role="alert">{signOutError}</p>}
         <AppStickerDecorations />
-        <div className="app-sticker-content"><PageRecovery key={pathname.startsWith('/preshift/')?'/preshift':pathname}>{children}</PageRecovery></div>
+        <div className="app-sticker-content"><PageRecovery key={pathname.startsWith('/preshift/')?'/preshift':pathname}><Suspense fallback={<p role="status">Loading page…</p>}>{children}</Suspense></PageRecovery></div>
       </main>
 
       <nav data-design-block="copy.7cb60e4ed1acdcd5.1" className="bottom-nav" aria-label="Main navigation">

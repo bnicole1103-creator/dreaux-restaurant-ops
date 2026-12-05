@@ -32,21 +32,38 @@ export function PageDesignLoader(){
  const {pathname}=useLocation(),[design,setDesign]=useState<Design>({version:0,changes:{}})
  const baseRef=useRef<Design>({version:0,changes:{}}),layersRef=useRef<{all:Record<string,DesignChange>;role:Record<string,DesignChange>}>({all:{},role:{}}),draftRef=useRef<{scope:string;changes:Record<string,DesignChange>}|null>(null)
  const editorDraft=useRef<Design|null>(null)
- function applyStaff(){const l=layersRef.current,d=draftRef.current;const merged={...baseRef.current,changes:mergeStaffChanges(editorDraft.current?.changes??baseRef.current.changes,d?.scope==='all'?d.changes:l.all,d&&d.scope!=='all'?d.changes:l.role)};setPageDesign(merged);setDesign(merged)}
+ function applyStaff(){const l=layersRef.current,d=draftRef.current;const merged={...baseRef.current,changes:mergeStaffChanges(editorDraft.current?.changes??baseRef.current.changes,d?.scope==='all'?d.changes:l.all,d&&d.scope!=='all'?d.changes:l.role)};if(JSON.stringify(current)===JSON.stringify(merged))return;setPageDesign(merged);setDesign(merged)}
  useEffect(()=>{const receive=(event:MessageEvent)=>{if(!editorPreviewActive(window.location.search,window.parent!==window)||event.source!==window.parent||event.origin!==window.location.origin||event.data?.type!=='page-editor-draft'||event.data.page!==pathname)return;editorDraft.current=event.data.design;applyStaff()};window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)},[pathname])
  useEffect(()=>{const receive=(event:MessageEvent)=>{if(!staffLayoutPreview()||event.source!==window.parent||event.origin!==window.location.origin||event.data?.type!=='staff-layout-draft')return;draftRef.current={scope:event.data.scope,changes:event.data.changes};applyStaff()};window.addEventListener('message',receive);return()=>window.removeEventListener('message',receive)},[pathname])
  useEffect(()=>{editorDraft.current=null;let live=true,seq=0;setPageDesign({version:0,changes:{}});setDesign({version:0,changes:{}})
  async function refresh(){const ticket=++seq;try{const guest=pathname.match(/^\/(walk-in|guest-feedback)\/([0-9a-f-]{36})$/i);let result
  if(guest)result=await supabase.rpc('page_design_public',{p_key:guest[2],p_kind:guest[1],p_page:pathname.replace(guest[2],':key')})
- else{const session=await supabase.auth.getSession();if(!session.data.session)return;const tenant=await loadTenantData();const id=tenant.locations[0]?.id;if(!id)return;result=await supabase.rpc('page_design_load',{p_location_id:id,p_page:pathname});const scoped=await supabase.rpc('staff_layout_load',{p_location_id:id,p_page:pathname});layersRef.current=scoped.error?{all:{},role:{}}:scoped.data}
+ else{const session=await supabase.auth.getSession();if(!session.data.session)return;const tenant=await loadTenantData();const id=tenant.locations[0]?.id;if(!id)return;const params={p_location_id:id,p_page:pathname}
+  const [page,scoped]=await Promise.all([
+   supabase.rpc('page_design_load',params),
+   supabase.rpc('staff_layout_load',params)
+  ])
+  if(!live||ticket!==seq)return
+  result=page
+  layersRef.current=scoped.error?{all:{},role:{}}:scoped.data
+ }
  if(!result.error&&live&&ticket===seq){baseRef.current=result.data;applyStaff()}}catch{/* Keep the original screen when customization is unavailable. */}}
  void refresh();const timer=setInterval(()=>void refresh(),30000);const focus=()=>void refresh();window.addEventListener('focus',focus);const {data:{subscription}}=supabase.auth.onAuthStateChange(()=>{seq++;setPageDesign({version:0,changes:{}});setDesign({version:0,changes:{}});void refresh()})
  return()=>{live=false;seq++;clearInterval(timer);window.removeEventListener('focus',focus);subscription.unsubscribe()}},[pathname])
  const [depths,setDepths]=useState<Record<string,number>>({})
- useEffect(()=>{let timer:ReturnType<typeof setTimeout>|undefined;const measure=()=>{const next:Record<string,number>={};for(const id of Object.keys(design.changes)){if(!validId(id))continue;let node=document.querySelector('[data-design-block="'+id+'"],[data-design-word="'+id+'"]'),n=0;while(node){n++;node=node.parentElement}next[id]=n}setDepths(old=>JSON.stringify(old)===JSON.stringify(next)?old:next)};measure();const observer=new MutationObserver(()=>{if(timer)clearTimeout(timer);timer=setTimeout(measure,40)});observer.observe(document.body,{childList:true,subtree:true});return()=>{observer.disconnect();if(timer)clearTimeout(timer)}},[design.changes])
+ useEffect(()=>{if(!Object.keys(design.changes).length)return;let timer:ReturnType<typeof setTimeout>|undefined;const measure=()=>{const next:Record<string,number>={};for(const id of Object.keys(design.changes)){if(!validId(id))continue;let node=document.querySelector('[data-design-block="'+id+'"],[data-design-word="'+id+'"]'),n=0;while(node){n++;node=node.parentElement}next[id]=n}setDepths(old=>JSON.stringify(old)===JSON.stringify(next)?old:next)};measure();const observer=new MutationObserver(()=>{if(timer)clearTimeout(timer);timer=setTimeout(measure,40)});observer.observe(document.body,{childList:true,subtree:true});return()=>{observer.disconnect();if(timer)clearTimeout(timer)}},[design.changes])
  useEffect(()=>{
   let timer:ReturnType<typeof setTimeout>|undefined
-  const apply=()=>{ensureElementIds(document);syncOrderHosts(document,design.changes)}
+  const entries=Object.entries(design.changes)
+  const autoId=(id:string)=>id.startsWith('element.')||id.startsWith('box.')
+  const needsIds=editorPreviewActive(window.location.search,window.parent!==window)||staffLayoutPreview()||
+   entries.some(([id,change])=>autoId(id)||autoId(change.parent??''))
+  const needsOrder=entries.some(([,change])=>change.parent&&Number.isInteger(change.order))
+  if(!needsIds&&!needsOrder)return
+  const apply=()=>{
+   if(needsIds)ensureElementIds(document)
+   if(needsOrder)syncOrderHosts(document,design.changes)
+  }
   apply()
   const observer=new MutationObserver(()=>{if(timer)clearTimeout(timer);timer=setTimeout(apply,40)})
   observer.observe(document.body,{childList:true,subtree:true})
