@@ -8,7 +8,8 @@ export const stockStamp=(value:string)=>new Intl.DateTimeFormat('en-US',{
 }).format(new Date(value))
 
 export function StockItemNotes({children,notes}:{children:ReactNode;notes?:StockItemNote[]}){
- if(!notes?.length)return <>{children}</>
+ const attachedNotes=notes?.filter(({note})=>typeof note==='string'&&note.trim().length>0)
+ if(!attachedNotes?.length)return <>{children}</>
  return <details className="stock-item-notes">
   <summary>
    <span className="stock-note-item-name">{children}</span>
@@ -18,7 +19,7 @@ export function StockItemNotes({children,notes}:{children:ReactNode;notes?:Stock
     <span className="stock-note-close">Close note</span>
    </span>
   </summary>
-  <div className="stock-item-note-list">{notes.map(note=><div key={note.id}>
+  <div className="stock-item-note-list">{attachedNotes.map(note=><div key={note.id}>
    <p>{note.note}</p>
    <small>{note.actor_name} · {stockStamp(note.created_at)}</small>
   </div>)}</div>
