@@ -22,6 +22,17 @@ import {serviceDay} from '../lib/serviceDay'
 import type {CalendarShift} from '../components/CalendarData'
 import './CrewSchedulePage.css'
 const message=(e:unknown)=>String((e as {message?:string})?.message??e)
+const quickThoughts = [
+ '☕ Coffee first, then we got this.',
+ '🍋 Ready to shake things up.',
+ '🎯 Let’s hit that goal together.',
+ '🍽️ Smooth service, good vibes.',
+ '🙌 Who deserves a shout-out today?',
+ '🎷 Bringing the Bywater energy.',
+ '✨ Small wins count. What’s yours?',
+ '💪 I can help wherever you need me.',
+] as const
+
 type Crew=CalendarShift&{user_id:string|null;photo:string|null;mood:string|null;thought:string|null;wall_style?:unknown;personal_space?:unknown}
 type Chat={media?:CrewMediaAsset[];personal_space?:unknown;id:string;user_id:string;name:string;photo:string|null;body:string;created_at:string;can_remove:boolean;wall_style?:ChatWallStyle}
 type RoomData={my_personal_space?:unknown;my_wall_style?:unknown;chat_name_ready?:boolean;chat_full_name?:string;me:string;can_crew:boolean;can_chat:boolean;crew:Crew[];messages:Chat[];has_older:boolean;synced_at:string|null;schedule_error:string|null;my_mood:{mood:string;thought:string}|null;my_photo:string|null}
@@ -109,6 +120,11 @@ function CrewRoom({location,date,onDate,fullSchedule,onScheduleToggle}:{location
  {mine&&data.can_chat&&<><PersonalSpaceEditor location={location} onSaved={()=>void load()}/><ChatWallStyleEditor location={location} disabled={busy} onDraft={setWallDraft} onSaved={()=>void load()}/>{data.chat_name_ready===false&&<p className="wall-name-note" role="alert">Your team profile needs your first and last name before you can post. Ask management to update it.</p>}<CrewChatComposer location={location} date={date} style={wallDraft} disabled={busy} nameReady={data.chat_name_ready!==false} questDraft={questDraft} onDirty={setChatDirty} onBusy={setBusy} onSent={()=>{setBefore(null);setBadgeRefresh(value=>value+1);setQuestDraft(null);setNotice('Message sent.');void load()}}/></>}
  {!data.can_chat&&<p className="crew-meta">Chat access is not enabled for this account.</p>}
  </div></article>})}</div>{!people.length&&<p>No crew or messages for this day yet.</p>}</section>}
- {data?.can_crew&&<details className="crew-my-status" open><summary>My photo & thoughts</summary><fieldset disabled={busy}><div className="crew-my-photo"><Avatar photo={data.my_photo} name="You"/><label>Change my photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];if(file)void mutate(async()=>rpc('crew_photo_save',{p_location_id:location,p_photo:await smallPhoto(file)}),'Profile photo saved.');e.target.value=''}}/></label><button type="button" onClick={()=>void mutate(()=>rpc('crew_photo_save',{p_location_id:location,p_photo:null}),'Using your existing profile photo.')}>Use existing photo</button></div><p className="crew-meta">This photo appears on your crew cards and messages. Your thoughts are shared for the selected date.</p><form onSubmit={e=>{e.preventDefault();void mutate(async()=>{await rpc('crew_mood_save',{p_location_id:location,p_date:date,p_mood:mood,p_thought:thought});moodEdited.current=false;window.dispatchEvent(new Event('crew-chat-updated'))},'Thoughts saved.')}}><label>Thought bubble style<select value={mood} onChange={e=>{setMood(e.target.value);moodEdited.current=true}}>{moods.map(m=><option key={m[0]} value={m[0]}>{m[1]} {m[2]}</option>)}</select></label><label>My thoughts<input maxLength={120} placeholder="What’s on your mind for this shift?" value={thought} onChange={e=>{setThought(e.target.value);moodEdited.current=true}}/></label><small>{thought.length}/120</small><button type="submit">{busy?'Saving…':'Save my thoughts'}</button></form></fieldset></details>}
+ {data?.can_crew&&<details className="crew-my-status" open><summary>My photo & thoughts</summary><fieldset disabled={busy}><div className="crew-my-photo"><Avatar photo={data.my_photo} name="You"/><label>Change my photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const file=e.target.files?.[0];if(file)void mutate(async()=>rpc('crew_photo_save',{p_location_id:location,p_photo:await smallPhoto(file)}),'Profile photo saved.');e.target.value=''}}/></label><button type="button" onClick={()=>void mutate(()=>rpc('crew_photo_save',{p_location_id:location,p_photo:null}),'Using your existing profile photo.')}>Use existing photo</button></div><p className="crew-meta">This photo appears on your crew cards and messages. Your thoughts are shared for the selected date.</p><form onSubmit={e=>{e.preventDefault();void mutate(async()=>{await rpc('crew_mood_save',{p_location_id:location,p_date:date,p_mood:mood,p_thought:thought});moodEdited.current=false;window.dispatchEvent(new Event('crew-chat-updated'))},'Thoughts saved.')}}><label>Thought bubble style<select value={mood} onChange={e=>{setMood(e.target.value);moodEdited.current=true}}>{moods.map(m=><option key={m[0]} value={m[0]}>{m[1]} {m[2]}</option>)}</select></label><label>My thoughts<input maxLength={120} placeholder="What’s on your mind for this shift?" value={thought} onChange={e=>{setThought(e.target.value);moodEdited.current=true}}/></label><small>{thought.length}/120</small><label>Quick thoughts<select value="" onChange={e=>{
+ const suggestion=e.target.value
+ if(!suggestion)return
+ setThought(suggestion)
+ moodEdited.current=true
+ }}><option value="">Choose a thought to edit or save</option>{quickThoughts.map(suggestion=><option key={suggestion}>{suggestion}</option>)}</select></label><button type="submit">{busy?'Saving…':'Save my thoughts'}</button></form></fieldset></details>}
  </>
 }

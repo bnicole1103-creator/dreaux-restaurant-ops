@@ -2,6 +2,10 @@ export const questBadgeIcons = {
   martini:['🍸','Martini'], cocktail:['🍹','Cocktail'], whiskey:['🥃','Rocks glass'], wine:['🍷','Wine glass'],
   dish:['🍽️','Table setting'], tray:['🛎️','Service tray & bell'], plate:['🥘','Entrée'], chef:['🧑‍🍳','Chef'],
   book:['📚','Menu knowledge'], clipboard:['📋','Checklist'], target:['🎯','Sales goal'], hands:['🤝','Teamwork'],
+  lemon:['🍋','Citrus twist'], ice:['🧊','Ice'], espresso:['☕','Espresso'],
+  shrimp:['🦐','Seafood'], taco:['🌮','Tacos'], cake:['🍰','Dessert'], bouquet:['💐','Hospitality'],
+  lightning:['⚡','Quick service'], rocket:['🚀','Level up'], diamond:['💎','Standout'],
+  jazz:['🎷','Jazz'], parade:['🎭','Mardi Gras'], confetti:['🎉','Confetti'], pumpkin:['🎃','Halloween'], gift:['🎁','Holiday gift'],
   trophy: ['🏆', 'Trophy'], crown: ['👑', 'Crown'], fleur: ['⚜️', 'Fleur-de-lis'], medal: ['🏅', 'Medal'],
   star: ['⭐', 'Star'], flame: ['🔥', 'Flame'], cheers: ['🥂', 'Cheers'], snow: ['❄️', 'Snowflake'],
 } as const
@@ -34,8 +38,9 @@ export function safeQuestBadge(value:unknown):QuestBadgeDesign {
 }
 
 export const questIconGroups = {
- 'Bar': ['martini','cocktail','whiskey','wine','cheers'],
- 'Kitchen & Service': ['dish','tray','plate','chef','clipboard'],
- 'Training & Sales': ['book','target','star','flame'],
- 'Recognition & Seasonal': ['trophy','crown','fleur','medal','hands','snow'],
+ 'Bar': ['martini','cocktail','whiskey','wine','cheers','lemon','ice','espresso'],
+ 'Kitchen & Service': ['dish','tray','plate','chef','clipboard','shrimp','taco','cake','bouquet'],
+ 'Training & Sales': ['book','target','star','flame','lightning','rocket'],
+ 'Recognition': ['trophy','crown','fleur','medal','hands','diamond','confetti'],
+ 'New Orleans & Holidays': ['jazz','parade','snow','pumpkin','gift'],
 } as const

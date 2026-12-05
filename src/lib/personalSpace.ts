@@ -10,9 +10,15 @@ export const personalThemes={
  garden:{label:'Garden party',background:'#e9f3e8',card:'#fafff8',ink:'#284634',accent:'#a8c69f',border:'#c1d5bd'},
  sky:{label:'Cloud nine',background:'#eaf0fc',card:'#f9fbff',ink:'#293d60',accent:'#acbfe0',border:'#c4d0e7'},
  mardi:{label:'Mardi Gras',background:'#f0e9f8',card:'#fcf9ff',ink:'#4b2e65',accent:'#d4b465',border:'#d9c7e6'},
- autumn:{label:'Autumn glow',background:'#faeadd',card:'#fff9f3',ink:'#603822',accent:'#d8a57e',border:'#e8c7af'}
+ autumn:{label:'Autumn glow',background:'#faeadd',card:'#fff9f3',ink:'#603822',accent:'#d8a57e',border:'#e8c7af'},
+ evergreen:{label:'Evergreen & gold',background:'#e8f2eb',card:'#f7fcf8',ink:'#264638',accent:'#ad8b4d',border:'#a9c6b7'},
+ cranberry:{label:'Cranberry Christmas',background:'#f9e6e9',card:'#fff7f8',ink:'#681e36',accent:'#c26b7d',border:'#e5b0bb'},
+ frost:{label:'Winter frost',background:'#e9f6fa',card:'#f8fdff',ink:'#233e58',accent:'#78afc5',border:'#b1d2de'},
+ midnight:{label:'Midnight countdown',background:'#292538',card:'#353046',ink:'#fff2d2',accent:'#dcc084',border:'#716487'},
+ cupid:{label:'Cupid’s lounge',background:'#fce4ef',card:'#fff7fb',ink:'#691b45',accent:'#d97aa6',border:'#eab0ce'},
+ haunted:{label:'Haunted house',background:'#31283b',card:'#3c304a',ink:'#fff0dd',accent:'#f0a76a',border:'#79618a'}
 } as const
-export const personalDecals={none:'No decal',sparkles:'Sparkle trim',botanical:'Botanical trim',ribbon:'Ribbon trim',film:'Film strip'} as const
+export const personalDecals={none:'No decal',sparkles:'Sparkle trim',botanical:'Botanical trim',ribbon:'Ribbon trim',film:'Film strip',holly:'Holly garland',snowfall:'Snowflake lace',countdown:'Midnight stars',cupid:'Cupid ribbon',beads:'Carnival beads',spooky:'Haunted trim',spring:'Spring blossoms'} as const
 export type PersonalSticker={id:PersonalStickerId;spot:'left'|'center'|'right';size:number;rotation:number}
 export type PersonalConfig={questBadge?:QuestBadgeDesign;background?:DecalSettings;theme:keyof typeof personalThemes;pattern:keyof typeof wallPatterns;decal:keyof typeof personalDecals;stickers:PersonalSticker[]}
 export const defaultPersonalConfig:PersonalConfig={theme:'vanilla',pattern:'plain',decal:'none',stickers:[],background:undefined}

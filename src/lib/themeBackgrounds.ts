@@ -57,6 +57,15 @@ export const backgroundPresets:BackgroundPreset[]=[
  recipe('Candlelight for Kwanzaa','Holidays','sticker-candlelight','#275d49','diagonal',.32),
  recipe('Midnight Countdown','Holidays','sticker-midnight','#b78b39','grid',.32),
  recipe('New Year’s Fireworks','Holidays','sticker-fireworks','#b78b39','scatter',.35),
+ recipe('Holly & Bells','Holidays','sticker-bell','#275d49','grid',.32),
+ recipe('Stocking Season','Holidays','sticker-stocking','#942d45','diagonal',.32),
+ recipe('Polar Night','Holidays','sticker-polar-bear','#5b80ac','scatter',.32),
+ recipe('Confetti at Midnight','Holidays','sticker-sparkler','#b78b39','scatter',.32),
+ recipe('Love Notes','Holidays','sticker-love-letter','#ad6980','grid',.32),
+ recipe('Carnival Parade','Holidays','sticker-carnival-beads','#694688','diagonal',.32),
+ recipe('Easter Basket','Holidays','sticker-spring-egg','#52734d','scatter',.32),
+ recipe('Thanksgiving Table','Holidays','sticker-turkey','#a86a4c','grid',.32),
+ recipe('Witching Hour','Holidays','sticker-cauldron','#694688','scatter',.32),
  recipe('Cabana Stripe','Textures','palm','#6a8b7a','pinstripe',.14),recipe('Café Check','Textures','none','#a68b70','checker',.07),recipe('Pearl Dot','Textures','none','#927f86','dots',.19,160),recipe('Riviera Scallop','Textures','shell','#708b94','scallop',.13,180)
 ]
 

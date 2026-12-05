@@ -35,6 +35,22 @@ export const wallpaperStickers = [
  ['menorah','🕎','Holidays','Hanukkah menorah'],
  ['fireworks','🎆','Holidays','New Year’s fireworks'],
  ['midnight','🕛','Holidays','Midnight countdown'],
+ ['holly','🍒','Christmas','Holly berries'],
+ ['bell','🔔','Christmas','Holiday bell'],
+ ['stocking','🧦','Christmas','Stocking'],
+ ['mistletoe','🌿','Christmas','Mistletoe'],
+ ['mittens','🧤','Winter','Mittens'],
+ ['polar-bear','🐻\u200d❄️','Winter','Polar bear'],
+ ['sparkler','🎇','New Year’s','Sparkler'],
+ ['gold-stars','🌟','New Year’s','Gold star'],
+ ['love-letter','💌','Valentine’s','Love letter'],
+ ['heart-arrow','💘','Valentine’s','Cupid heart'],
+ ['carnival-beads','📿','Mardi Gras','Carnival beads'],
+ ['king-cake','🍰','Mardi Gras','King cake'],
+ ['spring-egg','🥚','Easter','Easter egg'],
+ ['spring-bunny','🐰','Easter','Bunny'],
+ ['turkey','🦃','Thanksgiving','Turkey'],
+ ['cauldron','🧙','Halloween','Witch'],
 ] as const
 export const personalStickerBank=[...stickerBank,...wallpaperStickers] as const
 export type PersonalStickerId=typeof personalStickerBank[number][0]
