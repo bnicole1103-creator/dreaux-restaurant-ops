@@ -1,3 +1,4 @@
+import {useMissionRefresh} from './useMissionRefresh'
 import {useAppAccess} from './AppAccess'
 import {TaskDialog} from './TaskDialog'
 import {QuestBadgeMark} from './QuestBadgeDesigner'
@@ -16,7 +17,7 @@ type Mission = (typeof shiftQuestMissions)[number]
 type Staff = {user_id:string;name:string;done:boolean;awarded:boolean}
 type MissionDetail = {badge:unknown;staff:Staff[]}
 
-function MissionStaff({location,day,mission,onClose,onAward}:{location:string;day:string;mission:Mission;onClose:()=>void;onAward:()=>void}){
+function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:string;day:string;mission:Mission;revision:number;onClose:()=>void;onAward:()=>void}){
  const [detail,setDetail]=useState<MissionDetail|null>(null)
  const [error,setError]=useState('')
  const [busy,setBusy]=useState(false)
@@ -24,15 +25,18 @@ function MissionStaff({location,day,mission,onClose,onAward}:{location:string;da
  const lock=useRef(false)
  const args={p_location_id:location,p_day:day,p_mission:mission.key}
  useEffect(()=>{
+  if(busy)return
   const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),15000)
+  let active=true
   setError('')
-  void supabase.rpc('crew_mission_detail',args).abortSignal(controller.signal).then(result=>{
-   if(controller.signal.aborted)return
+  void Promise.resolve(supabase.rpc('crew_mission_detail',args).abortSignal(controller.signal)).then(result=>{
+   if(!active)return
    if(result.error)setError(result.error.message)
    else setDetail(result.data)
-  })
-  return()=>controller.abort()
- },[location,day,mission.key,retry])
+  }).finally(()=>clearTimeout(timeout))
+  return()=>{active=false;clearTimeout(timeout);controller.abort()}
+ },[location,day,mission.key,retry,revision,busy])
  async function award(person:Staff){
   if(lock.current||person.awarded||!person.done)return
   lock.current=true;setBusy(true);setError('')
@@ -68,38 +72,19 @@ export function CrewQuestProgress({location,day,onAward}:{location:string;day:st
  const [progress,setProgress]=useState<TeamProgress|null>(null)
  const [error,setError]=useState(false)
  const [refresh,setRefresh]=useState(0)
+ const revision=useMissionRefresh(location,day)+refresh
  useEffect(()=>{
+  if(document.visibilityState==='hidden')return
   let live=true
-  let request:AbortController|undefined
-  async function load(){
-   if(request||document.visibilityState==='hidden')return
-   request=new AbortController()
-   const timeout=setTimeout(()=>request?.abort(),15000)
-   try{
-    const result=await supabase.rpc('crew_quest_progress',{p_location_id:location,p_day:day}).abortSignal(request.signal)
-    if(result.error)throw result.error
-    if(live){setProgress(result.data);setError(false)}
-   }catch{
-    if(live)setError(true)
-   }finally{
-    clearTimeout(timeout)
-    request=undefined
-   }
-  }
-  void load()
-  const timer=setInterval(()=>void load(),30000)
-  window.addEventListener('focus',load)
-  window.addEventListener('crew-schedule-changed',load)
-  window.addEventListener('prepare-day-released',load)
-  return()=>{
-   live=false
-   request?.abort()
-   clearInterval(timer)
-   window.removeEventListener('focus',load)
-   window.removeEventListener('crew-schedule-changed',load)
-   window.removeEventListener('prepare-day-released',load)
-  }
- },[location,day,refresh])
+  const controller=new AbortController()
+  const timeout=setTimeout(()=>controller.abort(),15000)
+  void Promise.resolve(supabase.rpc('crew_quest_progress',{p_location_id:location,p_day:day}).abortSignal(controller.signal)).then(result=>{
+   if(!live)return
+   if(result.error)setError(true)
+   else{setProgress(result.data);setError(false)}
+  }).finally(()=>clearTimeout(timeout))
+  return()=>{live=false;clearTimeout(timeout);controller.abort()}
+ },[location,day,revision])
  const totals=Object.values(progress?.missions??{}).reduce<Total>((sum,row)=>({
   assigned:sum.assigned+(row?.assigned??0),done:sum.done+(row?.done??0),
  }),{assigned:0,done:0})
@@ -123,7 +108,7 @@ export function CrewQuestProgress({location,day,onAward}:{location:string;day:st
      aria-haspopup="dialog" onClick={()=>setSelected(mission)}>{content}</button>:content}</li>
    })}
   </ul>}</>:!error&&<p role="status">Checking team progress…</p>}
-  {selected&&canManage&&<MissionStaff location={location} day={day} mission={selected} onClose={()=>setSelected(null)}
+  {selected&&canManage&&<MissionStaff key={location+day+selected.key} location={location} day={day} mission={selected} revision={revision} onClose={()=>setSelected(null)}
    onAward={()=>{setRefresh(value=>value+1);onAward()}}/>}
  </section>
 }

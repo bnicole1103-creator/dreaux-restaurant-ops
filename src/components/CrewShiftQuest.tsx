@@ -1,3 +1,4 @@
+import {useMissionRefresh} from './useMissionRefresh'
 import {missionBadgeStudio,type MissionBadgeData} from '../lib/missionBadges'
 import {QuestBadgeMark} from './QuestBadgeDesigner'
 import {safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
@@ -42,7 +43,8 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const [data, setData] = useState<QuestData | null>(null)
   const [challenge, setChallenge] = useState<Challenge | null>(null)
   const [game, setGame] = useState<GameId | null>(null)
-  const [refresh, setRefresh] = useState(0)
+  const [manualRefresh, setRefresh] = useState(0)
+  const refresh = manualRefresh + useMissionRefresh(location,day)
   const [loading, setLoading] = useState(true)
   const posts = access.can('posts', 'feed') && access.can('home','posts')
   const quizzes = access.can('quizzes', 'published') && access.can('home','quiz')
@@ -54,24 +56,16 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const allowed = { preshift: posts, quiz: quizzes, tasks, sales, challenge: !!allowedGames }
 
   useEffect(() => {
-    const update = () => {
-      if (document.visibilityState !== 'visible') return
-      setDay(serviceDay())
-      setRefresh(value => value + 1)
+    const updateDay = () => {
+      if (document.visibilityState === 'visible') setDay(serviceDay())
     }
-    const timer = setInterval(update, 60000)
-    const rollover = setTimeout(update, Math.max(0, nextServiceBoundary() - Date.now()) + 100)
-    window.addEventListener('focus', update)
-    window.addEventListener('prepare-day-released', update)
-    window.addEventListener('crew-schedule-changed', update)
-    document.addEventListener('visibilitychange', update)
+    const rollover = setTimeout(updateDay, Math.max(0, nextServiceBoundary() - Date.now()) + 100)
+    window.addEventListener('focus', updateDay)
+    document.addEventListener('visibilitychange', updateDay)
     return () => {
-      clearInterval(timer)
       clearTimeout(rollover)
-      window.removeEventListener('focus', update)
-      window.removeEventListener('prepare-day-released', update)
-      window.removeEventListener('crew-schedule-changed', update)
-      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('focus', updateDay)
+      document.removeEventListener('visibilitychange', updateDay)
     }
   }, [day])
 
