@@ -95,7 +95,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
     }
 
     async function loadProgress(){
-      const scope=await read<{scheduled:boolean;own_posts:string[];own_quizzes:string[]}>('shift_quest_context',{...locationArg,p_day:day})
+      const scope=await read<{scheduled:boolean;quiz_required?:boolean;own_posts:string[];own_quizzes:string[]}>('shift_quest_context',{...locationArg,p_day:day})
       if(!live)return
       setEligibility(scope.scheduled?'scheduled':'off')
       if(!scope.scheduled){setData(null);setChallenge(null);setGame(null);return}
@@ -115,6 +115,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       })
 
       if (quizzes) check('quiz', async () => {
+        if (scope.quiz_required === false) return {state:'unassigned',detail:'Quiz not required for your shift'}
         const result = await read<{quizzes: {quiz:{id:string};result:unknown;scheduled?:boolean}[]}>('quiz_staff_day_v2', dateArg)
         const assigned=result.quizzes.filter(row=>!row.scheduled&&!scope.own_quizzes.includes(row.quiz.id))
         return missionProgress(assigned.filter(row => row.result != null).length, assigned.length,
