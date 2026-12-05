@@ -15,6 +15,9 @@ try{
  create table public.profiles(id uuid primary key,full_name text);
  insert into public.locations values ('${loc}');
  insert into public.profiles values ('${manager}','Manager'),('${done}','Done Staff'),('${pending}','Pending Staff');
+ create table public.staff_task_runs(id uuid,location_id uuid,business_date date,title text,items jsonb,cancelled_at timestamptz);
+ create table public.staff_task_assignees(run_id uuid,user_id uuid,active boolean);
+ create table public.staff_task_checks(run_id uuid,user_id uuid,item_index int);
  create table public.quest_mission_badges(location_id uuid,mission_key text,badge jsonb);
  create function auth.uid() returns uuid language sql as $$select '${manager}'::uuid$$;
  create function public.closeout_is_member(uuid) returns boolean language sql as $$select $1='${loc}'::uuid$$;
@@ -30,9 +33,11 @@ try{
  returns jsonb language sql stable as $$select '{
  "scheduled":2,"missions":{"quiz":{"assigned":2,"done":1}},"people":[
  {"mission":"quiz","user_id":"${done}","name":"Done Staff","done":true},
- {"mission":"quiz","user_id":"${pending}","name":"Pending Staff","done":false}
+ {"mission":"quiz","user_id":"${pending}","name":"Pending Staff","done":false},
+ {"mission":"tasks","user_id":"${pending}","name":"Pending Staff","done":false}
  ]}'::jsonb$$;\n`
  await db.exec(migration.slice(0,start)+fixture+migration.slice(end))
+ await db.exec(readFileSync('supabase/migrations/20261205030000_mission_unfinished_task_details.sql','utf8'))
  const day=(await db.query("select (now() at time zone 'America/Chicago')::date::text as day")).rows[0].day
  const summary=await db.query('select public.crew_quest_progress($1,$2) p',[loc,day])
  assert.deepEqual(summary.rows[0].p,{scheduled:2,missions:{quiz:{assigned:2,done:1}}})
@@ -47,5 +52,20 @@ try{
  const wall=await db.query('select public.crew_badge_wall($1,$2) p',[loc,day])
  assert.equal(wall.rows[0].p.length,1)
  assert.equal(wall.rows[0].p[0].mission,'quiz')
+ const [run,cancelled]=['55555555-5555-5555-5555-555555555555','66666666-6666-6666-6666-666666666666']
+ await db.query(`insert into public.staff_task_runs values
+ ($1,$2,$3,'Opening','["Checked task","Pending task","Last task"]',null),
+ ($4,$2,$3,'Cancelled','["Ignore this task"]',now())`,[run,loc,day,cancelled])
+ await db.query('insert into public.staff_task_assignees values ($1,$2,true),($3,$2,true)',[run,pending,cancelled])
+ await db.query('insert into public.staff_task_checks values ($1,$2,0),($1,$3,1)',[run,pending,done])
+ // A recorded award can coexist with open work if assignments changed afterward.
+ await db.query(`insert into shift_quest_private.daily_awards(location_id,service_day,mission,user_id,awarded_by,design)
+ values($1,$2,'tasks',$3,$4,'{}')`,[loc,day,pending,manager])
+ const taskDetail=await db.query(query,[loc,day,'tasks',null])
+ assert.deepEqual(taskDetail.rows[0].p.staff[0],{
+  user_id:pending,name:'Pending Staff',done:false,awarded:true,
+  unfinished_task_lists:[{id:run,title:'Opening',items:['Pending task','Last task']}]
+ })
+ assert.equal(repeated.rows[0].p.staff[0].unfinished_task_lists,null)
 }finally{await db.close()}
 console.log('Manager-only mission detail, verified completion, idempotent awards and Badge Wall passed.')

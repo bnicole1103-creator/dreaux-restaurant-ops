@@ -14,7 +14,7 @@ type Total = {assigned:number;done:number}
 type TeamProgress = {scheduled:number;missions:Record<string,Total|undefined>}
 
 type Mission = (typeof shiftQuestMissions)[number]
-type Staff = {user_id:string;name:string;done:boolean;awarded:boolean}
+type Staff = {user_id:string;name:string;done:boolean;awarded:boolean;unfinished_task_lists?:{id:string;title:string;items:string[]}[]|null}
 type MissionDetail = {badge:unknown;staff:Staff[]}
 
 function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:string;day:string;mission:Mission;revision:number;onClose:()=>void;onAward:()=>void}){
@@ -47,17 +47,25 @@ function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:
   }catch(problem){setError(String((problem as Error).message??problem))}
   finally{lock.current=false;setBusy(false)}
  }
+ const awardedCount=detail?.staff.filter(person=>person.awarded).length??0
  return <TaskDialog title={mission.label+' · '+serviceDateLabel(day)} onClose={onClose} busy={busy}>
   {error&&<p role="alert">{error} <button type="button" disabled={busy} onClick={()=>setRetry(value=>value+1)}>Refresh mission</button></p>}
   {!detail&&!error&&<p role="status">Loading staff progress…</p>}
   {detail&&(detail.staff.length===0?<p>No staff assigned to this mission.</p>:<>
    <p><QuestBadgeMark design={detail.badge}/> {safeQuestBadge(detail.badge).title}</p>
+   <p>Badges awarded · {awardedCount}. Completion reflects the work currently recorded for this shift.</p>
    {[true,false].map(done=>{
     const staff=detail.staff.filter(person=>person.done===done)
     return <section key={String(done)}><h3>{done?'Completed':'Still to do'} · {staff.length}</h3>
      {staff.length>0?<ul className="crew-mission-staff">{staff.map(person=><li key={person.user_id}>
-      <strong>{person.name}</strong>
-      {person.awarded?<span role="status">Badge awarded</span>:done&&<button type="button" disabled={busy} aria-label={'Award badge to '+person.name} onClick={()=>void award(person)}>Award badge</button>}
+      {mission.key==='tasks'?<details className="crew-mission-task-details">
+       <summary>{person.name}</summary>
+       {person.unfinished_task_lists?.length?person.unfinished_task_lists.map(list=><div key={list.id}>
+        <strong>{list.title}</strong>
+        <ul>{list.items.map((item,index)=><li key={index}>{item}</li>)}</ul>
+       </div>):<p>{person.unfinished_task_lists?'No unfinished checklist items.':'Checklist details are unavailable.'}</p>}
+      </details>:<strong>{person.name}</strong>}
+      {person.awarded?<span>{person.done?'Badge awarded':'Badge awarded · work still open'}</span>:done&&<button type="button" disabled={busy} aria-label={'Award badge to '+person.name} onClick={()=>void award(person)}>Award badge</button>}
      </li>)}</ul>:<p>{done?'Nobody has completed this mission yet.':'Everyone assigned has completed this mission.'}</p>}
     </section>
    })}
