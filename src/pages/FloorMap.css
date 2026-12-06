@@ -49,7 +49,7 @@
 @keyframes floor-table-check {
   50% { outline: 3px solid #a12739; outline-offset: 4px; }
 }
-.floor-occupancy-legend, .floor-overdue-checks > div {
+.floor-occupancy-legend, .floor-overdue-list > div {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -60,9 +60,20 @@
   box-shadow: 0 0 0 1px var(--occupancy-color);
 }
 .floor-overdue-checks {
-  margin-top: 12px;
-  padding: 12px;
+  margin-top: 4px;
+  padding: 0;
   border: 1px solid var(--app-border);
   border-radius: 12px;
 }
-.floor-overdue-checks > div + div { margin-top: 8px; }
+.floor-overdue-checks > summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.floor-overdue-list {
+  max-height: 28vh;
+  overflow-y: auto;
+  padding: 0 10px 6px;
+}
+.floor-overdue-list > div { gap: 4px 8px; padding: 4px 0; }
+.floor-overdue-list > div + div { border-top: 1px solid var(--app-border); }

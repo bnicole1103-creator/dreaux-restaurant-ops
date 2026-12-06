@@ -1950,8 +1950,9 @@ const [partySize, setPartySize] = useState(1)
         <span className="floor-occupancy-key" data-occupied-tone="two-hours"><i aria-hidden="true"/>120+ min</span>
         <span className="floor-occupancy-key" data-occupied-tone="overdue"><i aria-hidden="true"/>Check table</span>
        </div>}
-       {overdueParties.length > 0 && <section className="floor-overdue-checks" aria-label="Overdue table checks">
-        <h3 role="status">{overdueParties.length} {overdueParties.length === 1 ? 'party needs' : 'parties need'} a table check</h3>
+       {overdueParties.length > 0 && <details className="floor-overdue-checks" aria-label="Overdue table checks">
+        <summary><span role="status">{overdueParties.length} {overdueParties.length === 1 ? 'party needs' : 'parties need'} a table check</span></summary>
+        <div className="floor-overdue-list">
         {overdueParties.map(session => {
           const labels = tables.filter(table => table.id === session.primaryTableId || session.tableIds.includes(table.id))
             .map(table => table.table_name).join(' + ')
@@ -1972,7 +1973,8 @@ const [partySize, setPartySize] = useState(1)
             }}>Mark ready</button>
           </div>
         })}
-       </section>}
+        </div>
+       </details>}
        {!!serverKeys.length&&<div className="floor-server-legend" aria-label="Server colors">{serverKeys.map(key=>{const assignment=assignments.find(a=>(a.server_id||'guest:'+a.guest_name)===key)!;return <span key={key}><i style={{background:serverSwatch(key)}}/>{assignment.server_id?memberName(assignment.server_id):assignment.guest_name||'Unlinked team member'}{assignment.server_id&&legendRoster.key===rosterKey&&legendRoster.hours[assignment.server_id]?.length>0&&<small>{legendRoster.hours[assignment.server_id].join(' · ')}</small>}</span>})}</div>}
        {/* LIVE FLOOR */}
        <div data-design-block="copy.04d68e17bc6f50c2.1" className="floor-map-scroll" data-fit-room={fitRoom}
