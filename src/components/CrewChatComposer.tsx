@@ -1,3 +1,4 @@
+import {ComposerSticker,pasteComposerImage} from './ComposerSticker'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {crewMediaBucket,crewMediaTypes,crewMediaAccept,validateCrewFiles,type CrewMediaAsset} from '../lib/crewMedia'
@@ -58,7 +59,7 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
   finally{lock.current=false;if(alive.current){setBusy(false);setPhase('');callbacks.current.onBusy(false)}}
  }
  return <form className="crew-composer" onSubmit={e=>{e.preventDefault();void send()}}>
-  <label>Message the crew<textarea ref={box} style={{...responseStyle(style),...bubbleStyle(style),color:responseStyle(style).color}} maxLength={2000} rows={2} placeholder="Write a message or add photos and videos…" value={body} disabled={busy||disabled} onChange={e=>setBody(e.target.value)}/></label>
+  <label>Message the crew<textarea ref={box} style={{...responseStyle(style),...bubbleStyle(style),color:responseStyle(style).color}} maxLength={2000} rows={2} placeholder="Write a message or add photos and videos…" value={body} disabled={busy||disabled} onPaste={event=>{pasteComposerImage(event,file=>addFiles([file]),busy||disabled||!nameReady)}} onChange={e=>setBody(e.target.value)}/></label><ComposerSticker disabled={busy||disabled||!nameReady} onImage={file=>addFiles([file])}/>
   <input ref={input} className="crew-file-input" type="file" multiple accept={crewMediaAccept} aria-label="Choose chat photos or videos" disabled={busy||disabled||!nameReady} onChange={e=>{addFiles(Array.from(e.target.files??[]));e.target.value=''}}/>
   <button type="button" disabled={busy||disabled||!nameReady||files.length>=6} onClick={()=>input.current?.click()}>Add photos / videos</button><small>Up to 6 attachments · 50 MB each</small>
   {files.length>0&&<div className="crew-draft-media">{files.map((f,i)=><figure key={f.id}>{f.file.type.startsWith('image/')?<img src={f.url} alt={f.file.name}/>:<video src={f.url} controls playsInline preload="metadata" aria-label={f.file.name}/>}<figcaption>{f.file.name}</figcaption><button type="button" aria-label={'Remove attachment '+(i+1)} disabled={busy||disabled} onClick={()=>{URL.revokeObjectURL(f.url);setFiles(v=>v.filter(x=>x.id!==f.id))}}>Remove</button></figure>)}</div>}
