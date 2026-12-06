@@ -54,6 +54,7 @@ const PointsPage=lazy(()=>import('./pages/PointsPage').then(module=>({default:mo
 const ResetPasswordPage=lazy(()=>import('./pages/ResetPasswordPage').then(module=>({default:module.ResetPasswordPage})))
 const LoginPage=lazy(()=>import('./pages/LoginPage').then(module=>({default:module.LoginPage})))
 const MissionBadgeStudioPage=lazy(()=>import('./pages/MissionBadgeStudioPage').then(module=>({default:module.MissionBadgeStudioPage})))
+const MyBadgesPage=lazy(()=>import("./pages/MyBadgesPage").then(module=>({default:module.MyBadgesPage})))
 const DashboardPage=lazy(()=>import('./pages/DashboardPage').then(module=>({default:module.DashboardPage})))
 const ReservationsPage=lazy(()=>import('./pages/ReservationsPage').then(module=>({default:module.ReservationsPage})))
 const FloorPage=lazy(()=>import('./pages/FloorPage').then(module=>({default:module.FloorPage})))
@@ -171,6 +172,7 @@ function AppContent() {
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/prepare-day" element={<ManagementOnly><PrepareDayPage /></ManagementOnly>} />
         <Route path="/schedule" element={<CrewSchedulePage />} />
+        <Route path="/my-badges" element={<MyBadgesPage />} />
         <Route path="/reports" element={<ManagementOnly gmOnly><ReportsPage /></ManagementOnly>} />
         <Route path="/reservations" element={<ReservationsPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
