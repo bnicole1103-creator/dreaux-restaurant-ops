@@ -54,7 +54,6 @@ import {
   type TeamMember,
 } from '../lib/team'
 import {
-  createShift,
   type Shift,
 } from '../lib/shifts'
 import './FloorSelection.css'
@@ -1730,28 +1729,25 @@ const [partySize, setPartySize] = useState(1)
   }
 
   async function handleCreateShift() {
-    if (!organizationId || !locationId) return
+    if (!locationId || saving) return
 
     try {
       setSaving(true)
       setError('')
-
-      let shift:Shift
-      if(activeShift?.status==='scheduled'){
-        const u=await supabase.auth.getUser();if(u.error)throw u.error
-        const r=await supabase.from('shifts').update({status:'open',opened_by:u.data.user?.id,opened_at:new Date().toISOString()}).eq('id',activeShift.id).eq('location_id',locationId).eq('status','scheduled').select('id,organization_id,location_id,shift_date,shift_name,status').single()
-        if(r.error)throw r.error
-        shift=r.data as Shift
-      }else shift=await createShift({organizationId,locationId,shiftName:newShiftName})
-      setShifts(await loadFloorShifts(locationId))
+      const {data,error:openError}=await supabase.rpc('floor_open_shift',{
+        p_location_id:locationId,
+        p_shift_id:activeShift?.status==='scheduled'?activeShift.id:null,
+        p_shift_name:newShiftName
+      })
+      if(openError)throw openError
+      const shift=data as Shift
+      setShifts(current=>current.some(row=>row.id===shift.id)
+        ?current.map(row=>row.id===shift.id?shift:row)
+        :[...current,shift])
       setActiveShiftId(shift.id)
       setShowShiftPanel(false)
     } catch (caughtError) {
-      setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Unable to create the shift.',
-      )
+      setError((caughtError as {message?:string})?.message||'Unable to open the shift.')
     } finally {
       setSaving(false)
     }
@@ -1845,6 +1841,7 @@ const [partySize, setPartySize] = useState(1)
         <h1 className="floor-workspace-title"><ScreenText id="FloorPage.6cd9d194a59b8361">Live floor</ScreenText></h1>
         <AccessSection page="floor" section="reservations"><ReservationCapacityPlanner location={locationId} initialDate={activeShift?.shift_date??serviceDay()}/></AccessSection>
         {floorAccess.can('floor','sections')&&<button type="button" aria-expanded={floorView==='sections'} onClick={()=>setFloorView(floorView==='sections'?'map':'sections')}>Sections ▾</button>}
+        <button type="button" disabled={saving||activeShift?.status==='open'} onClick={()=>{setError('');setShowShiftPanel(true)}}>{activeShift?.status==='open'?'Shift open':'Open shift'}</button>
         <WalkinPanel locationId={locationId} refreshKey={walkinRefresh} onSeat={row=>{setSeatReservationId('');setFloorView('map');setPendingWalkin(row);setGuestName(row.guest_name);setGuestPhone(row.phone);setGuestEmail(row.email);setPartySize(row.party_size);setSelectedTableIds([]);setShowSeatPanel(true)}} />
         <button type="button" aria-expanded={floorView==='overview'} onClick={()=>setFloorView(floorView==='overview'?'map':'overview')}>Schedule & covers</button>
 
@@ -1867,7 +1864,7 @@ const [partySize, setPartySize] = useState(1)
       {pendingWalkin&&!showSeatPanel&&<div data-design-block="copy.eb305b57f537aed6.1" className="wt-card" role="status"><strong><ScreenText id="FloorPage.72ad81f5e33ac981">Seating </ScreenText>{pendingWalkin.guest_name}<ScreenText id="FloorPage.0e1b1fe85997c7d1"> · party of </ScreenText>{pendingWalkin.party_size}</strong><p data-design-block="copy.0cae27057d8f304b.1"><ScreenText id="FloorPage.aaf48aa3abcc020d">Select their tables, then press Seat. Their check-in is marked seated when seating succeeds.</ScreenText></p><button data-design-block="copy.b1a3fd87f11bd6fb.1" type="button" disabled={saving} onClick={()=>{setPendingWalkin(null);setGuestName('');setGuestPhone('');setGuestEmail('');setPartySize(1)}}><ScreenText id="FloorPage.a3bf126804af00d4">Cancel walk-in selection</ScreenText></button></div>}
       <FloorFloatingPanel wide title="Sections" open={floorView==='sections'} onClose={()=>setFloorView('map')}>      <div className="floor-day-strip" aria-label="Day and section assignment">
         <label>Day / shift<select aria-label="Floor day and shift" value={activeShiftId} onChange={e=>{setActiveShiftId(e.target.value);setSelectedTableIds([])}}><option value="">Choose shift</option>{shifts.map(s=><option key={s.id} value={s.id}>{s.shift_date} · {s.shift_name} · {s.status}</option>)}</select></label>
-        <button type="button" disabled={saving||activeShift?.status==='open'} onClick={()=>setShowShiftPanel(true)}>{activeShift?.status==='open'?'Shift open':'Open shift'}</button>
+
 
       </div>
       <section className="floor-published-sections" aria-label="Published sections">
@@ -2186,6 +2183,7 @@ const [partySize, setPartySize] = useState(1)
       {/* OPEN SHIFT PANEL */}
       {showShiftPanel && (
         <TaskDialog title={activeShift?.status==='scheduled'?`Open ${activeShift.shift_name}`:'Open today’s shift'} busy={saving} onClose={()=>setShowShiftPanel(false)}>
+            {error&&<p role="alert">{error}</p>}
             <label data-design-block="copy.3d1e6e08d094dff9.1"><ScreenText id="FloorPage.72315bf916b430e1">
               Shift
 
