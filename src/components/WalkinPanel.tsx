@@ -1,3 +1,5 @@
+import { estimateWalkinWait } from '../lib/walkinWait'
+import type { CapacityData } from '../lib/reservationCapacity'
 import {PartySizeInput} from './PartySizeInput'
 // page-designer-instrumented
 import { PageWord, PageOption } from "./PageDesign"
@@ -33,6 +35,29 @@ export function WalkinPanel({locationId,refreshKey,onSeat}:{locationId:string;re
   if(result.error){setOffers({});setOfferError('Table-ready responses are unavailable.');return}
   setOffers(result.data??{})
  },[locationId,day])
+ const [waits,setWaits]=useState<Map<string,string>|null>(null)
+ const [waitError,setWaitError]=useState('')
+ useEffect(()=>{
+  if(!showList || !locationId || day!==serviceDay()) return
+  let active=true
+  let loading=false
+  async function refreshWaits(){
+   if(loading)return
+   loading=true
+   try {
+    const result=await supabase.rpc('walkin_wait_snapshot',{p_location_id:locationId,p_day:day})
+    if(result.error)throw result.error
+    if(!active)return
+    const queue=(data?.rows??[]).filter(row=>row.status==='waiting'&&offers[row.id]?.response!=='canceled')
+    setWaits(result.data?estimateWalkinWait(result.data as CapacityData,queue):null)
+    setWaitError(result.data?'':'Open today’s shift and confirm service hours to estimate waits.')
+   } catch {
+    if(active){setWaits(null);setWaitError('Wait estimate unavailable. Check the floor before quoting.')}
+   } finally {loading=false}
+  }
+  void refreshWaits()
+  return()=>{active=false}
+ },[showList,locationId,day,data,offers])
  async function prepareText(row:Walkin){
   if(saving.current||!messageRecipient(row.phone))return
   saving.current=true;setBusy(true);setOfferError('');setCopyNotice('')
@@ -89,5 +114,5 @@ export function WalkinPanel({locationId,refreshKey,onSeat}:{locationId:string;re
  {copyNotice&&<p role="status">{copyNotice}</p>}
  </section>}{rows.map(r=><article data-design-block="copy.5ea7b53fd8a9dc6c.1" className="wt-row" key={r.id}><strong>{r.guest_name}<ScreenText id="WalkinPanel.9ac3b40e1267c897"> · party of </ScreenText>{r.party_size}</strong><span>{r.status}<PageWord id="copy.781030760796acf9.1">· </PageWord>{new Date(r.created_at).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',hour12:true})}</span>{offers[r.id]?.response==='canceled'?<strong>Guest canceled</strong>:offers[r.id]?.expires_at&&r.status==='waiting'&&<strong>
  {Date.parse(offers[r.id].expires_at!)<=Date.now()?'Hold expired':(offers[r.id].response==='confirmed'?'Guest confirmed':'Table-ready text sent')+' · hold until '+holdClock(offers[r.id].expires_at!)}
- </strong>}<details><summary><ScreenText id="WalkinPanel.da92f44f6aaee6f3">Contact details</ScreenText></summary><p data-design-block="copy.3b4b83acffbb9472.1">{r.email}{r.phone&&<><PageWord id="copy.781030760796acf9.2">· </PageWord>{r.phone}</>}</p><small>{r.mailing_opt_in?<PageWord id="copy.4c1c0c01d79fdc9e.1">{"Mailing list opt-in"}</PageWord>:<PageWord id="copy.c64673af9a520685.1">{"No mailing list opt-in"}</PageWord>}</small></details>{r.status==='waiting'&&<button data-design-block="copy.7eea8f3a88cef639.1" type="button" disabled={busy} onClick={()=>{onSeat({...r,canReplan:data?.can_manage});setShowList(false)}}><ScreenText id="WalkinPanel.ead96cab5da387dc">Seat on floor</ScreenText></button>}{data?.can_manage&&<div data-design-block="copy.3519ea4495997ef5.2" className="wt-actions">{r.status==='waiting'&&<>{day===serviceDay()&&!!messageRecipient(r.phone)&&<button type="button" disabled={busy} onClick={()=>void prepareText(r)}>Generate table-ready text</button>}<button data-design-block="copy.e64ba79287bb9a33.1" type="button" disabled={busy} onClick={()=>void status(r,'left')}><ScreenText id="WalkinPanel.7a9734921ef2fd30">Remove from waiting list</ScreenText></button></>}{r.status!=='waiting'&&<button data-design-block="copy.ec7860934fc511fb.1" type="button" disabled={busy} onClick={()=>void status(r,'waiting')}><ScreenText id="WalkinPanel.e8e12fd4b3ffc111">Return to waiting</ScreenText></button>}</div>}</article>)}{!rows.length&&<p data-design-block="copy.3b4b83acffbb9472.2"><ScreenText id="WalkinPanel.bbce9792dd1ba7d5">No </ScreenText>{filter==='all'?<PageWord id="copy.0bd8cc6928abdff7.2">{""}</PageWord>:filter+' '}<ScreenText id="WalkinPanel.b3bf990a063a7a2d">check-ins for this date.</ScreenText></p>}</dialog><dialog ref={dialog} className="wt-dialog" onCancel={()=>setShowQr(false)} onClose={()=>setShowQr(false)} aria-labelledby="walkin-qr-title"><button data-design-block="copy.df70ae8bef2de9b8.1" className="wt-close" type="button" aria-label="Close QR code" onClick={()=>setShowQr(false)}><PageWord id="copy.d8ff82b32fa5824d.2">×</PageWord></button><h2 data-design-block="copy.fde258b85ec90988.1" id="walkin-qr-title"><ScreenText id="WalkinPanel.5f1e7716d3f8669c">Walk-in check-in QR code</ScreenText></h2><img src={qr} alt="Scan to check in" style={{width:'100%',maxWidth:350}}/><p data-design-block="copy.3b4b83acffbb9472.3"><a href={url} target="_blank" rel="noreferrer"><ScreenText id="WalkinPanel.29c6f74898f451a7">Open guest form</ScreenText></a></p><input aria-label="Guest form link" readOnly value={url} onFocus={e=>e.target.select()}/><button data-design-block="copy.7c3b7fb3fc687bb2.1" type="button" className="primary-button" disabled={!qr} onClick={print}><ScreenText id="WalkinPanel.c1b1c77ab1a758a3">Print QR sign</ScreenText></button></dialog></>
+ </strong>}{r.status==='waiting'&&day===serviceDay()&&<details><summary>{waits?.get(r.id)??(waitError?'Wait estimate unavailable':'Estimating wait…')}</summary><p>{waitError||'Staff estimate based on party size, the current floor, reservations, and earlier check-ins. Confirm the floor is up to date before quoting.'}</p></details>}<details><summary><ScreenText id="WalkinPanel.da92f44f6aaee6f3">Contact details</ScreenText></summary><p data-design-block="copy.3b4b83acffbb9472.1">{r.email}{r.phone&&<><PageWord id="copy.781030760796acf9.2">· </PageWord>{r.phone}</>}</p><small>{r.mailing_opt_in?<PageWord id="copy.4c1c0c01d79fdc9e.1">{"Mailing list opt-in"}</PageWord>:<PageWord id="copy.c64673af9a520685.1">{"No mailing list opt-in"}</PageWord>}</small></details>{r.status==='waiting'&&<button data-design-block="copy.7eea8f3a88cef639.1" type="button" disabled={busy} onClick={()=>{onSeat({...r,canReplan:data?.can_manage});setShowList(false)}}><ScreenText id="WalkinPanel.ead96cab5da387dc">Seat on floor</ScreenText></button>}{data?.can_manage&&<div data-design-block="copy.3519ea4495997ef5.2" className="wt-actions">{r.status==='waiting'&&<>{day===serviceDay()&&!!messageRecipient(r.phone)&&<button type="button" disabled={busy} onClick={()=>void prepareText(r)}>Generate table-ready text</button>}<button data-design-block="copy.e64ba79287bb9a33.1" type="button" disabled={busy} onClick={()=>void status(r,'left')}><ScreenText id="WalkinPanel.7a9734921ef2fd30">Remove from waiting list</ScreenText></button></>}{r.status!=='waiting'&&<button data-design-block="copy.ec7860934fc511fb.1" type="button" disabled={busy} onClick={()=>void status(r,'waiting')}><ScreenText id="WalkinPanel.e8e12fd4b3ffc111">Return to waiting</ScreenText></button>}</div>}</article>)}{!rows.length&&<p data-design-block="copy.3b4b83acffbb9472.2"><ScreenText id="WalkinPanel.bbce9792dd1ba7d5">No </ScreenText>{filter==='all'?<PageWord id="copy.0bd8cc6928abdff7.2">{""}</PageWord>:filter+' '}<ScreenText id="WalkinPanel.b3bf990a063a7a2d">check-ins for this date.</ScreenText></p>}</dialog><dialog ref={dialog} className="wt-dialog" onCancel={()=>setShowQr(false)} onClose={()=>setShowQr(false)} aria-labelledby="walkin-qr-title"><button data-design-block="copy.df70ae8bef2de9b8.1" className="wt-close" type="button" aria-label="Close QR code" onClick={()=>setShowQr(false)}><PageWord id="copy.d8ff82b32fa5824d.2">×</PageWord></button><h2 data-design-block="copy.fde258b85ec90988.1" id="walkin-qr-title"><ScreenText id="WalkinPanel.5f1e7716d3f8669c">Walk-in check-in QR code</ScreenText></h2><img src={qr} alt="Scan to check in" style={{width:'100%',maxWidth:350}}/><p data-design-block="copy.3b4b83acffbb9472.3"><a href={url} target="_blank" rel="noreferrer"><ScreenText id="WalkinPanel.29c6f74898f451a7">Open guest form</ScreenText></a></p><input aria-label="Guest form link" readOnly value={url} onFocus={e=>e.target.select()}/><button data-design-block="copy.7c3b7fb3fc687bb2.1" type="button" className="primary-button" disabled={!qr} onClick={print}><ScreenText id="WalkinPanel.c1b1c77ab1a758a3">Print QR sign</ScreenText></button></dialog></>
 }
