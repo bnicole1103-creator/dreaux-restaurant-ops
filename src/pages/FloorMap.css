@@ -29,3 +29,40 @@
   right: 0;
   z-index: 1;
 }
+
+[data-occupied-tone="seated"] { --occupancy-color: #17375f; }
+[data-occupied-tone="one-hour"] { --occupancy-color: #80520c; }
+[data-occupied-tone="two-hours"] { --occupancy-color: #633781; }
+[data-occupied-tone="overdue"] { --occupancy-color: #a12739; }
+
+.floor-map-scroll .floor-table[data-occupied-tone] {
+  background: var(--occupancy-color);
+}
+.floor-map-scroll .floor-table[data-occupied-tone="overdue"] {
+  border: 3px solid #ffb6bd;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .floor-map-scroll .floor-table[data-occupied-tone="overdue"]:not(.selected) {
+    animation: floor-table-check 2s ease-in-out 3;
+  }
+}
+@keyframes floor-table-check {
+  50% { outline: 3px solid #a12739; outline-offset: 4px; }
+}
+.floor-occupancy-legend, .floor-overdue-checks > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.floor-occupancy-legend .floor-occupancy-key i {
+  background: var(--occupancy-color);
+  box-shadow: 0 0 0 1px var(--occupancy-color);
+}
+.floor-overdue-checks {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+}
+.floor-overdue-checks > div + div { margin-top: 8px; }

@@ -259,6 +259,7 @@ export function FloorPage() {
     useState<Record<string, number>>({})
 
 
+  const [tableCheckSnoozes, setTableCheckSnoozes] = useState<Record<string, number>>({})
   const [clockTick, setClockTick] = useState(Date.now())
 
   const [scheduleRefresh,setScheduleRefresh]=useState(0)
@@ -654,6 +655,19 @@ const [partySize, setPartySize] = useState(1)
 
   const reservationRevision=useReservationRevision(locationId)
   useEffect(()=>{if(locationId)void loadReservations(locationId);if(locationId)void loadTableSessions(activeShiftId);if(activeShiftId){void loadAssignments(activeShiftId);void loadSections(activeShiftId)}},[locationId,activeShiftId,reservationRevision])
+
+  useEffect(() => {
+    if (!locationId || !activeShiftId || shifts.find(shift => shift.id === activeShiftId)?.status !== 'open') return
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadTableSessions(activeShiftId)
+    }
+    const timer = window.setInterval(refresh, 20000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [locationId, activeShiftId, shifts.find(shift => shift.id === activeShiftId)?.status])
 
   async function loadReservations(locationIdValue: string) {
     const reservationDate =
@@ -1067,24 +1081,21 @@ const [partySize, setPartySize] = useState(1)
     }
   }
 
-  function statusColor(status: string) {
-    switch (status) {
-      case 'drinks':
-        return '#ca8a04'
-      case 'food':
-        return '#ea580c'
-      case 'check':
-        return '#7c3aed'
-      case 'dirty':
-        return '#4b5563'
-      case 'manager':
-        return '#dc2626'
-      case 'seated':
-        return '#2563eb'
-      default:
-        return undefined
-    }
+  function expectedDiningMinutes(partySize: number) {
+    return partySize >= 9 ? 150 : partySize >= 5 ? 120 : 90
   }
+
+  function occupiedTone(session: ActiveTableSession) {
+    const minutes = elapsedMinutes(session.seatedAt)
+    if (Number.isFinite(Date.parse(session.seatedAt)) &&
+        minutes >= expectedDiningMinutes(session.partySize) && session.status !== 'dirty') return 'overdue'
+    return minutes >= 120 ? 'two-hours' : minutes >= 60 ? 'one-hour' : 'seated'
+  }
+
+  const overdueParties = activeShift?.status === 'open' && !seatingReadError
+    ? activeSessions.filter(session => occupiedTone(session) === 'overdue' &&
+        (tableCheckSnoozes[session.id] ?? 0) <= clockTick)
+    : []
 
   const movingParty = activeSessions.find(party => party.id === tableTransfer.sessionId)
   const transferDestination = tables.find(table => table.id === tableTransfer.tableId)
@@ -1172,16 +1183,21 @@ const [partySize, setPartySize] = useState(1)
               closed_at: null,
             }
 
-      const { error: statusError } = await supabase
+      const { data: updated, error: statusError } = await supabase
         .from('table_sessions')
         .update(updatePayload)
         .eq('id', sessionId)
+        .eq('shift_id', activeShiftId)
+        .is('closed_at', null)
+        .select('id')
+        .maybeSingle()
 
       if (statusError) {
         throw statusError
       }
 
       await loadTableSessions(activeShiftId)
+      if (!updated) throw new Error('This table changed or you do not have access to update it.')
       notifyReservationsChanged();setFloorNotice(nextStatus==='ready'?'Party cleared; tables are ready.':'Table status updated.')
 
       if (nextStatus === 'ready') {
@@ -1934,7 +1950,35 @@ const [partySize, setPartySize] = useState(1)
         {!arrangeMode&&<button type="button" className="floor-room-zoom" aria-label={fitRoom?'Zoom room':'Fit room'}
           onClick={()=>setFitRoom(value=>!value)}>{fitRoom?'Zoom':'Fit'}</button>}
       </div>
-       {activeSessions.length>0&&<span className="floor-occupancy-key"><i aria-hidden="true"/>Occupied</span>}
+       {activeSessions.length>0&&<div className="floor-occupancy-legend" aria-label="Table occupancy colors">
+        <span className="floor-occupancy-key" data-occupied-tone="seated"><i aria-hidden="true"/>Occupied</span>
+        <span className="floor-occupancy-key" data-occupied-tone="one-hour"><i aria-hidden="true"/>60+ min</span>
+        <span className="floor-occupancy-key" data-occupied-tone="two-hours"><i aria-hidden="true"/>120+ min</span>
+        <span className="floor-occupancy-key" data-occupied-tone="overdue"><i aria-hidden="true"/>Check table</span>
+       </div>}
+       {overdueParties.length > 0 && <section className="floor-overdue-checks" aria-label="Overdue table checks">
+        <h3 role="status">{overdueParties.length} {overdueParties.length === 1 ? 'party needs' : 'parties need'} a table check</h3>
+        {overdueParties.map(session => {
+          const labels = tables.filter(table => table.id === session.primaryTableId || session.tableIds.includes(table.id))
+            .map(table => table.table_name).join(' + ')
+          return <div key={session.id}>
+            <strong>{labels || 'Assigned table'} · {session.partySize} guests · {elapsedMinutes(session.seatedAt)} min</strong>
+            <button type="button" disabled={saving} onClick={() =>
+              setTableCheckSnoozes(previous => ({ ...previous, [session.id]: Date.now() + 15 * 60000 }))
+            }>Still seated · check in 15 min</button>
+            <button type="button" disabled={saving} onClick={() => {
+              if (window.confirm('Have the guests left and do these tables need cleaning?')) {
+                void handleStatusChange(session.id, 'dirty')
+              }
+            }}>Needs cleaning</button>
+            <button type="button" disabled={saving} onClick={() => {
+              if (window.confirm('Have the guests left and are all of these tables clean and ready to seat?')) {
+                void handleStatusChange(session.id, 'ready')
+              }
+            }}>Mark ready</button>
+          </div>
+        })}
+       </section>}
        {!!serverKeys.length&&<div className="floor-server-legend" aria-label="Server colors">{serverKeys.map(key=>{const assignment=assignments.find(a=>(a.server_id||'guest:'+a.guest_name)===key)!;return <span key={key}><i style={{background:serverSwatch(key)}}/>{assignment.server_id?memberName(assignment.server_id):assignment.guest_name||'Unlinked team member'}{assignment.server_id&&legendRoster.key===rosterKey&&legendRoster.hours[assignment.server_id]?.length>0&&<small>{legendRoster.hours[assignment.server_id].join(' · ')}</small>}</span>})}</div>}
        {/* LIVE FLOOR */}
        <div data-design-block="copy.04d68e17bc6f50c2.1" className="floor-map-scroll" data-fit-room={fitRoom}
@@ -1963,6 +2007,7 @@ const [partySize, setPartySize] = useState(1)
           const activeSession =
             tableSession(table.id)
 
+          const tone = activeSession ? occupiedTone(activeSession) : undefined
           const upcomingReservation =
             reservationForTable(table.id)
 
@@ -1970,7 +2015,8 @@ const [partySize, setPartySize] = useState(1)
             <button data-design-block="copy.083172655a60a9cf.1"
               key={table.id}
               aria-pressed={selected}
-              aria-label={`${table.table_name}, ${table.seat_count} seats${activeSession ? ", occupied" : ""}${selected ? ", selected" : ""}`}
+              data-occupied-tone={tone}
+              aria-label={`${table.table_name}, ${table.seat_count} seats${activeSession ? (tone === 'overdue' ? ", occupied, check table" : ", occupied") : ""}${selected ? ", selected" : ""}`}
               className={`floor-table ${
                 table.shape
               } ${
@@ -1980,8 +2026,8 @@ const [partySize, setPartySize] = useState(1)
               }`}
               style={{
                 ...floorTableGeometry(table),
-                background: serverTint ?? (activeSession ? statusColor(activeSession.status) : undefined),
-                color: serverTint ? '#241b17' : activeSession ? '#ffffff' : undefined,
+                background: activeSession ? undefined : serverTint,
+                color: activeSession ? '#ffffff' : serverTint ? '#241b17' : undefined,
                 boxShadow: selected ? '0 0 0 3px #241b17, 0 0 0 6px white' : serverTint ? '0 0 10px '+serverTint : undefined,
                 border: selected
                   ? '3px solid var(--app-accent, #d7b795)'
@@ -2033,7 +2079,7 @@ const [partySize, setPartySize] = useState(1)
                 handleTablePointerUp
               }
             >
-              {activeSession&&<span className="floor-occupied-marker" aria-hidden="true"/>}
+              {activeSession&&<span className="floor-occupied-marker" style={{backgroundColor: serverTint}} aria-hidden="true"/>}
               <strong>
                 {table.table_name}
               </strong>
@@ -2069,7 +2115,7 @@ const [partySize, setPartySize] = useState(1)
                       fontWeight: 700,
                     }}
                   >
-                    {statusLabel(activeSession.status)}
+                    {tone === 'overdue' ? 'Check table' : statusLabel(activeSession.status)}
                   </span>
 
                   <span className="floor-table-status"
