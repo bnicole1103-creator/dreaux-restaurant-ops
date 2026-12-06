@@ -1,3 +1,4 @@
+import { floorSeatingErrorMessage } from '../lib/floorSeatingError'
 import {shiftClock} from '../lib/calendarDates'
 import {TaskDialog} from '../components/TaskDialog'
 import type { CSSProperties } from 'react'
@@ -1484,9 +1485,7 @@ const [partySize, setPartySize] = useState(1)
       await loadRotationLog(activeShiftId)
     } catch (caughtError) {
       setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Unable to record the rotation seating.',
+        floorSeatingErrorMessage(caughtError, 'Unable to record the rotation seating.'),
       )
     } finally {
       seatingLock.current=false
@@ -1806,9 +1805,7 @@ const [partySize, setPartySize] = useState(1)
       setSelectedTableIds([])
     } catch (caughtError) {
       setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : 'Unable to seat guests.',
+        floorSeatingErrorMessage(caughtError, 'Unable to seat guests.'),
       )
     } finally {
       seatingLock.current=false
