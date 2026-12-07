@@ -71,6 +71,7 @@ export function ManagerCloseoutPage() {
   const [currentUser, setCurrentUser] = useState('')
   const [elevated, setElevated] = useState(false)
   const [error, setError] = useState('')
+  const [submitError, setSubmitError] = useState('')
   const [message, setMessage] = useState('')
   const [stamp,setStamp]=useState<{submitted_at:string;updated_at:string}|null>(null)
 
@@ -108,7 +109,7 @@ export function ManagerCloseoutPage() {
     let active = true
     setDayReport(emptyManagerDay());setDayVersion(0);setDayContext(null);
     setStamp(null); setShiftLoading(true); setShiftId(''); setShifts([]); setReviews([]); setShiftMvp('')
-    setConfirmed(false); setMessage(''); setError('')
+    setConfirmed(false); setMessage(''); setError(''); setSubmitError('')
     setAnswers({}); setSavedQuestions([]); setDeposit(''); setCashLeft(''); setBalanced(''); setDifference(''); setCashNotes('')
     void (async () => {
       try {
@@ -130,7 +131,7 @@ export function ManagerCloseoutPage() {
     let active = true
     setDayReport(emptyManagerDay());setDayVersion(0);setDayContext(null);
     setAnswers({}); setSavedQuestions([]); setDeposit(''); setCashLeft(''); setBalanced(''); setDifference(''); setCashNotes('')
-    setStamp(null); setReviewLoading(true); setReviews([]); setShiftMvp(''); setConfirmed(false); setMessage(''); setError('')
+    setStamp(null); setReviewLoading(true); setReviews([]); setShiftMvp(''); setConfirmed(false); setMessage(''); setError(''); setSubmitError('')
     void (async () => {
       try {
         const { data, error: queryError } = await supabase.rpc('mod_get_closeout', { p_shift_id: shiftId })
@@ -185,22 +186,30 @@ export function ManagerCloseoutPage() {
   function update(id: string, patch: Partial<Review>) {
     setMessage(''); setReviews(rows => rows.map(r => r.user_id === id ? { ...r, ...patch } : r))
   }
+  const submitBlocker = shiftLoading || creatingShift ? 'Wait for the shifts to finish loading.'
+    : !shiftId ? 'Select the shift you’re closing out.'
+    : reviewLoading ? 'Wait for the shift closeout to finish loading.'
+    : configError || (!config ? 'Wait for the closeout form to load.' : '')
+      || (!reviewReady ? error || 'The shift closeout has not loaded. Reopen the shift to try again.' : '')
+      || (!canEdit ? 'Only the submitting manager, owner, or Management can edit this saved closeout.' : '')
+      || (receiptPending === null ? 'Open the manager receipt wallet above to check whether receipts loaded.'
+        : receiptPending > 0 ? 'Review and save or delete the pending receipt photos in the manager receipt wallet.' : '')
+      || (!reviews.length ? 'Add the staff members you supervised on this shift.' : '')
+      || (!confirmed ? 'Confirm that you included everyone you supervised on this shift.' : '')
+
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (saving||saveLock.current) return
-    if(!reviewReady||reviewLoading||shiftLoading||!shiftId||!canEdit||!config||configError){setError('Wait for this shift and its saved closeout to load successfully before saving.');return}
-    if(receiptPending===null){setError('Open My wallet and wait for receipt photos to load before submitting.');return}
-    if(receiptPending>0){setError('Review and save or delete every receipt photo before submitting.');return}
-    setError(''); setMessage('')
+    if (saving || saveLock.current || submitBlocker || !config) return
+    setSubmitError(''); setMessage('')
     if (!confirmed || !reviews.length || reviews.some(r => !r.rating || !r.category?.trim())) {
-      setError('Select all staff who worked, rate each person, choose a reason category, and confirm the roster.')
+      setSubmitError('Select all staff who worked, rate each person, choose a reason category, and confirm the roster.')
       return
     }
-    const dayError=validateManagerDay(dayReport);if(dayError){setError(dayError);return}
+    const dayError=validateManagerDay(dayReport);if(dayError){setSubmitError(dayError);return}
     if (dayReport.closing_day==='yes' && (!deposit.trim() || !Number.isFinite(Number(deposit)) || Number(deposit) < 0 ||
       !cashLeft.trim() || !balanced || (balanced === 'no' &&
         (!difference.trim() || !Number.isFinite(Number(difference)) || Number(difference) === 0 || !cashNotes.trim())))) {
-      setError('Enter the cash deposit, where it was left, and whether the register balanced. Explain any shortage or overage.')
+      setSubmitError('Enter the cash deposit, where it was left, and whether the register balanced. Explain any shortage or overage.')
       return
     }
     saveLock.current=true;setSaving(true)
@@ -243,7 +252,7 @@ export function ManagerCloseoutPage() {
       } catch {
         // A receipt lookup failure must not turn a successful save into an error.
       }
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { setSubmitError(errorMessage(e)) }
     finally { saveLock.current=false;setSaving(false) }
   }
   if (loading) return <DesignSection as="section" data-design-block="copy.12b488bb634c8598.1" className="page"><p data-design-block="copy.0441952f380976f4.1"><ScreenText id="ManagerCloseoutPage.09310404aab17db7">Loading manager closeout…</ScreenText></p></DesignSection>
@@ -258,7 +267,14 @@ export function ManagerCloseoutPage() {
     {stamp && <p data-design-block="copy.0441952f380976f4.3"><ScreenText id="ManagerCloseoutPage.77476d75d9140c97">Submitted: </ScreenText>{submissionLabel(stamp.submitted_at)}{stamp.updated_at!==stamp.submitted_at && <><ScreenText id="ManagerCloseoutPage.d5bb16ce999eef86"> · Last updated: </ScreenText>{submissionLabel(stamp.updated_at)}</>}</p>}
     {allowed && <>
       <CloseoutReceiptWallet onPendingChange={setReceiptPending} inline managerCloseout location={locationId} day={date} shiftId={shiftId||undefined} label="Open manager receipt wallet & voids/comps report"/>
-      <form data-design-block="copy.dd10d8aa672e4d86.1" onSubmit={submit}>
+      <form data-design-block="copy.dd10d8aa672e4d86.1" onSubmit={submit} onChange={() => setSubmitError('')} onInvalidCapture={event => {
+        const field = event.currentTarget.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>('input:invalid, select:invalid, textarea:invalid')
+        if (!field || field !== event.target) return
+        const label = field.labels?.[0]?.cloneNode(true) as HTMLLabelElement | undefined
+        label?.querySelectorAll('input, select, textarea, small').forEach(node => node.remove())
+        const name = label?.textContent?.trim()
+        setSubmitError(name ? name + ' · ' + field.validationMessage : field.validationMessage)
+      }}>
         <fieldset data-design-block="copy.77f40dd73dabd8ed.1" disabled={saving || creatingShift} className="mod-controls">
           <label data-design-block="copy.34cec310e481785a.1"><ScreenText id="ManagerCloseoutPage.2202e5e40ee243a8">Shift date</ScreenText><input type="date" required max={localDate()} value={date}
             onChange={e => setDate(e.target.value)} /></label>
@@ -348,9 +364,10 @@ export function ManagerCloseoutPage() {
           </DesignSection>}
           <label data-design-block="copy.555a75cba4b3447e.1" className="mod-check"><input type="checkbox" required checked={confirmed}
             onChange={e => setConfirmed(e.target.checked)} /><ScreenText id="ManagerCloseoutPage.9978865bd56536f3">I included everyone I supervised who worked this shift.</ScreenText></label>
-          <button data-design-block="copy.8cb3e942b1ad10b7.1" type="submit" disabled={saving||!reviewReady||!!configError||!config||!reviews.length || !confirmed || receiptPending!==0}>{saving ? <PageWord id="copy.0f556bfd5560fe2d.1">{"Saving…"}</PageWord> : <PageWord id="copy.f13061703e4e7e97.1">{"Submit Manager Closeout"}</PageWord>}</button>
         </fieldset>}
-        {shiftId && !reviewLoading && !canEdit && <p data-design-block="copy.0441952f380976f4.9"><ScreenText id="ManagerCloseoutPage.30caf0d1c89056fc">Only the submitting MOD, owner, or Management can edit this saved closeout.</ScreenText></p>}
+        {submitBlocker ? <p id="manager-closeout-submit-feedback" role="status">{submitBlocker}</p>
+          : submitError && <p id="manager-closeout-submit-feedback" role="alert">{submitError}</p>}
+        <button data-design-block="copy.8cb3e942b1ad10b7.1" type="submit" disabled={saving || !!submitBlocker} aria-describedby={submitBlocker || submitError ? "manager-closeout-submit-feedback" : undefined}>{saving ? <PageWord id="copy.0f556bfd5560fe2d.1">{"Saving…"}</PageWord> : <PageWord id="copy.f13061703e4e7e97.1">{"Submit Manager Closeout"}</PageWord>}</button>
       </form><ReceiptSubmissionLog location={locationId} day={date}/>
     </>}
   </DesignSection>
