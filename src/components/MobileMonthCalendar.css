@@ -1,0 +1,46 @@
+.calendar-reservation-short {display:none}
+@media (max-width:650px) {
+ .polished-app .app-content .calendar-poster .calendar-scroll {width:100%;min-width:0;overflow-x:visible}
+ .polished-app .app-content .calendar-poster .calendar-grid {
+  display:grid;
+  grid-template-columns:repeat(7,minmax(0,1fr));
+  width:100%;
+  min-width:0;
+  gap:0;
+ }
+ .polished-app .app-content .calendar-poster .calendar-grid>strong {
+  display:block;
+  padding:.35rem 0;
+  font:600 .61rem/1.2 system-ui,sans-serif;
+  letter-spacing:0;
+  text-align:center;
+ }
+ .polished-app .app-content .calendar-poster .calendar-grid .calendar-cell {
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  gap:2px;
+  padding:2px;
+  transform:none;
+ }
+ .polished-app .app-content .calendar-poster .calendar-cell>button,
+ .polished-app .app-content .calendar-poster .calendar-cell .calendar-reservations {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  margin:0;
+  padding:0;
+  overflow-wrap:anywhere;
+ }
+ .polished-app .app-content .calendar-poster .calendar-cell>button:first-child {min-height:40px;font-size:1rem}
+ .polished-app .app-content .calendar-poster .calendar-cell .calendar-post-count,
+ .polished-app .app-content .calendar-poster .calendar-cell .calendar-reservations {
+  min-height:30px;
+  font:600 .58rem/1.2 system-ui,sans-serif;
+ }
+ .polished-app .app-content .calendar-poster .calendar-cell p {font:.58rem/1.2 system-ui,sans-serif;overflow-wrap:anywhere}
+ .calendar-reservation-full {display:none}
+ .calendar-reservation-short {display:inline}
+ .calendar-block-chip {font-size:.54rem;padding:1px;letter-spacing:0}
+}

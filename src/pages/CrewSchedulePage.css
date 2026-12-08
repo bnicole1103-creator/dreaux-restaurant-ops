@@ -26,8 +26,12 @@
 }
 .crew-schedule-dropdown > .crew-week { margin: 0; }
 
-.crew-week-preview {display:flex;gap:.5rem;overflow-x:auto;padding:.25rem 0;}
-.crew-week-preview button {display:grid;gap:.2rem;min-width:8.5rem;min-height:44px;flex:1;align-content:start;text-align:left;}
-.crew-week-preview button[aria-pressed=true] {border-color:var(--app-accent);background:var(--app-background);}
-
-.crew-week-preview-name {display:block;overflow-wrap:anywhere;font-size:.85em;}
+.crew-week-preview {display:flex;gap:.5rem;overflow-x:auto;padding:.25rem 0;align-items:stretch}
+.crew-week-preview-day {flex:1 0 11rem;min-width:0;min-height:8rem;padding:.5rem;background:var(--app-card);border:1px solid var(--app-border);border-radius:.75rem}
+.crew-week-preview-day[data-selected="true"] {border-color:var(--app-accent);background:var(--app-background)}
+.crew-week-preview-day>button {width:100%;min-height:44px;text-align:left;padding:.35rem .5rem;font-weight:700}
+.crew-week-preview-day ul {list-style:none;padding:0;margin:.35rem 0}
+.crew-week-preview-shift {display:flex;align-items:baseline;flex-wrap:wrap;gap:.18rem .35rem;padding:.25rem .15rem;font-size:.85em;overflow-wrap:anywhere}
+.crew-week-preview-shift small {white-space:nowrap;color:var(--app-muted)}
+.crew-day-shifts summary {min-height:44px;padding:.5rem .15rem;cursor:pointer}
+@media (max-width:650px) {.crew-week-preview-day {flex-basis:min(100%,16rem)}}

@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 const temp=mkdtempSync(tmpdir()+'/reservation-replan-')
 try {
  await build({entryPoints:['src/lib/reservationPlanning.ts'],outfile:temp+'/planning.mjs',bundle:true,platform:'node',format:'esm'})
- const {replanReservations,reservationMoves,reservationConflicts}=await import(pathToFileURL(temp+'/planning.mjs'))
+ const {replanReservations,reservationMoves,reservationConflicts,planReservationBooking,reservationNeedsCapacityOverride}=await import(pathToFileURL(temp+'/planning.mjs'))
  const table=(id,seats=4,room='main')=>({id,name:id,seats,room,roomName:room})
  const booking=(id,tableIds,start=200,end=290,extra={})=>({id,name:id,party:2,start,end,tableIds,room:'',version:0,...extra})
  const data={now:100,open:100,close:1000,day:'2030-01-01',configured:true,config:{duration:90,buffer:15,step:15,open:'11:00',close:'22:00',closed:false,joinGroups:[],blockedTables:[]},tables:[table('A'),table('B')],bookings:[booking('future',['A'])],blocks:[],slots:[],fingerprint:'test',canManage:true,organization:'org'}
@@ -36,6 +36,16 @@ try {
  await build({entryPoints:['src/lib/liveSeatingFinder.ts'],outfile:temp+'/finder.mjs',bundle:true,platform:'node',format:'esm'})
  const {liveSeatingOptions}=await import(pathToFileURL(temp+'/finder.mjs'))
  const crowded={...data,bookings:[booking('oversized',[],200,290,{party:20})]}
+ const unresolvedDay={...crowded,bookings:[...crowded.bookings,booking('fixed',['A'],100,290,{live:true})]}
+ const arriving=booking('candidate',[])
+ const fallback=planReservationBooking(unresolvedDay,arriving)
+ assert.equal(fallback.arrivalOnly,true,'day review does not gate a reservation that fits')
+ assert.deepEqual(fallback.assignments,{candidate:['B']},'save only the new party without claiming occupied tables')
+ assert.equal(reservationNeedsCapacityOverride(unresolvedDay,arriving),false)
+ assert.equal(reservationNeedsCapacityOverride(unresolvedDay,{...arriving,party:5}),true,'no approved combination can accommodate five')
+ assert.equal(reservationNeedsCapacityOverride({...unresolvedDay,blocks:[{...blocked.blocks[0],scope:'day'}]},arriving),false,'do not offer a capacity override for a blocked time')
+ assert.equal(planReservationBooking({...unresolvedDay,blocks:blocked.blocks},arriving).ok,false,'never use a room or table that is blocked')
+ assert.equal(reservationNeedsCapacityOverride({...unresolvedDay,blocks:blocked.blocks},arriving),false,'blocked table is not a shortage by itself')
  const open=liveSeatingOptions(crowded,2)
  assert.ok(open.options.length>0,'an unresolved booking does not hide physically open tables')
  assert.ok(open.options.every(row=>row.requiresReview),'physical-only options require explicit review')
