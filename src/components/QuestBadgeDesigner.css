@@ -25,3 +25,11 @@
 .quest-badge-mark[data-shape="medallion"] { border-radius: 50%; }
 .quest-badge-mark[data-shape="shield"] { border-radius: 10% 10% 48% 48%; }
 .quest-badge-mark[data-shape="stamp"] { border: 3px double currentColor; border-radius: 5px; }
+
+.quest-badge-mark > img {
+  width: 72%;
+  height: 72%;
+  object-fit: contain;
+  border-radius: 0;
+  background: transparent;
+}

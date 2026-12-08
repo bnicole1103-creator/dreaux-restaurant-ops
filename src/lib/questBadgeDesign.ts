@@ -1,3 +1,5 @@
+import {isGenmoji,type GenmojiImage} from './genmoji'
+
 export const questBadgeIcons = {
   martini:['🍸','Martini'], cocktail:['🍹','Cocktail'], whiskey:['🥃','Rocks glass'], wine:['🍷','Wine glass'],
   dish:['🍽️','Table setting'], tray:['🛎️','Service tray & bell'], plate:['🥘','Entrée'], chef:['🧑‍🍳','Chef'],
@@ -17,6 +19,7 @@ export const questBadgeColors = {
 export const questBadgeShapes = { medallion:'Medallion', shield:'Shield', stamp:'Stamp' } as const
 export type QuestBadgeDesign = {
   icon:keyof typeof questBadgeIcons
+  genmoji?:GenmojiImage
   color:keyof typeof questBadgeColors
   shape:keyof typeof questBadgeShapes
   title:string
@@ -31,6 +34,7 @@ export function safeQuestBadge(value:unknown):QuestBadgeDesign {
   const design=value as Partial<QuestBadgeDesign>|null
   return {
     icon:hasKey(questBadgeIcons,design?.icon)?design.icon:defaultQuestBadge.icon,
+    ...(isGenmoji(design?.genmoji)?{genmoji:design.genmoji}:{}),
     color:hasKey(questBadgeColors,design?.color)?design.color:defaultQuestBadge.color,
     shape:hasKey(questBadgeShapes,design?.shape)?design.shape:defaultQuestBadge.shape,
     title:typeof design?.title==='string'&&design.title.trim()&&design.title.trim()!=='Shift Quest cleared'?Array.from(design.title.trim()).slice(0,40).join(''):defaultQuestBadge.title,

@@ -1,3 +1,5 @@
+import {isGenmoji,type GenmojiImage} from './genmoji'
+export {isGenmoji,type GenmojiImage} from './genmoji'
 import {safeQuestBadge,type QuestBadgeDesign} from './questBadgeDesign'
 import {safeBackground,wallpaperStyle} from './themeBackgrounds'
 import type {DecalSettings} from './decals'
@@ -19,10 +21,6 @@ export const personalThemes={
  haunted:{label:'Haunted house',background:'#31283b',card:'#3c304a',ink:'#fff0dd',accent:'#f0a76a',border:'#79618a'}
 } as const
 export const personalDecals={none:'No decal',sparkles:'Sparkle trim',botanical:'Botanical trim',ribbon:'Ribbon trim',film:'Film strip',holly:'Holly garland',snowfall:'Snowflake lace',countdown:'Midnight stars',cupid:'Cupid ribbon',beads:'Carnival beads',spooky:'Haunted trim',spring:'Spring blossoms'} as const
-export type GenmojiImage = `data:image/png;base64,${string}`
-export function isGenmoji(value:unknown):value is GenmojiImage {
- return typeof value==='string' && value.length<=65536 && /^data:image\/png;base64,iVBORw0KGgo[A-Za-z0-9+/]+=*$/.test(value)
-}
 export type PersonalSticker={id:PersonalStickerId|GenmojiImage;spot:'left'|'center'|'right';size:number;rotation:number}
 export type PersonalConfig={questBadge?:QuestBadgeDesign;background?:DecalSettings;theme:keyof typeof personalThemes;pattern:keyof typeof wallPatterns;decal:keyof typeof personalDecals;stickers:PersonalSticker[]}
 export const defaultPersonalConfig:PersonalConfig={theme:'vanilla',pattern:'plain',decal:'none',stickers:[],background:undefined}

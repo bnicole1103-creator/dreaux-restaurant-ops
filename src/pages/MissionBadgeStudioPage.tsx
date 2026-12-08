@@ -1,3 +1,4 @@
+import {BadgeGenmojiControl} from '../components/BadgeGenmojiControl'
 import {Link} from 'react-router-dom'
 import {BadgeNotificationSettings} from '../components/BadgeNotificationSettings'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
@@ -66,7 +67,7 @@ export function MissionBadgeStudioPage(){
      </select></label>
      <label>Mission name<input required maxLength={80} value={name} onChange={event=>setName(event.target.value)}/></label>
      <label>Badge name<input required maxLength={40} value={design.title} onChange={event=>changeDesign({title:event.target.value})}/></label>
-     <label>Icon<select value={design.icon} onChange={event=>changeDesign({icon:event.target.value as QuestBadgeDesign['icon']})}>
+     <label>Icon<select value={design.icon} onChange={event=>changeDesign({icon:event.target.value as QuestBadgeDesign['icon'],genmoji:undefined})}>
       {Object.entries(questIconGroups).map(([group,icons])=><optgroup key={group} label={group}>{icons.map(icon=><option key={icon} value={icon}>{questBadgeIcons[icon].join(' ')}</option>)}</optgroup>)}
      </select></label>
      <label>Color<select value={design.color} onChange={event=>changeDesign({color:event.target.value as QuestBadgeDesign['color']})}>
@@ -76,6 +77,7 @@ export function MissionBadgeStudioPage(){
       {Object.entries(questBadgeShapes).map(([id,label])=><option key={id} value={id}>{label}</option>)}
      </select></label>
     </div>
+    <BadgeGenmojiControl key={key} disabled={busy} active={!!design.genmoji} onChange={genmoji=>changeDesign({genmoji})}/>
     <label>Completion criteria<textarea required={!key||key.startsWith('custom:')} maxLength={500} value={instructions} onChange={event=>setInstructions(event.target.value)}/></label>
     <p className="quest-badge-preview"><QuestBadgeMark design={design}/><strong>{design.title}</strong></p>
     <button type="submit">Save mission badge</button>

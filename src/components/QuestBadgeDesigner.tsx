@@ -1,3 +1,4 @@
+import {BadgeGenmojiControl} from './BadgeGenmojiControl'
 import {useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {defaultQuestBadge,questBadgeColors,questBadgeIcons,questIconGroups,questBadgeShapes,safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
@@ -7,7 +8,7 @@ export function QuestBadgeMark({design}:{design:unknown}){
  const badge=safeQuestBadge(design)
  const [background,color]=questBadgeColors[badge.color]
  return <span className="quest-badge-mark" data-shape={badge.shape} style={{backgroundColor:background,color}} aria-hidden="true">
-  {questBadgeIcons[badge.icon][0]}
+  {badge.genmoji?<img src={badge.genmoji} alt=""/>:questBadgeIcons[badge.icon][0]}
  </span>
 }
 
@@ -41,7 +42,7 @@ export function QuestBadgeDesigner({location,current}:{location:string;current?:
   <fieldset disabled={busy}>
    <div className="quest-badge-designer-fields">
     <label>Badge name<input value={design.title} maxLength={40} onChange={e=>change({title:e.target.value})}/></label>
-    <label>Icon<select value={design.icon} onChange={e=>change({icon:e.target.value as QuestBadgeDesign['icon']})}>
+    <label>Icon<select value={design.icon} onChange={e=>change({icon:e.target.value as QuestBadgeDesign['icon'],genmoji:undefined})}>
      {Object.entries(questIconGroups).map(([group,icons])=><optgroup key={group} label={group}>{icons.map(key=><option key={key} value={key}>{questBadgeIcons[key].join(' ')}</option>)}</optgroup>)}
     </select></label>
     <label>Color<select value={design.color} onChange={e=>change({color:e.target.value as QuestBadgeDesign['color']})}>
@@ -51,6 +52,7 @@ export function QuestBadgeDesigner({location,current}:{location:string;current?:
      {Object.entries(questBadgeShapes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
     </select></label>
    </div>
+   <BadgeGenmojiControl disabled={busy} active={!!design.genmoji} onChange={genmoji=>change({genmoji})}/>
    <p className="quest-badge-preview"><QuestBadgeMark design={design}/><strong>{design.title.trim()||'Badge preview'}</strong></p>
    <div className="quest-badge-actions">
     <button type="button" disabled={!draft||!design.title.trim()||JSON.stringify(safeQuestBadge(design))===JSON.stringify(safeQuestBadge(current))} onClick={()=>void save()}>{busy?'Saving…':'Save badge design'}</button>

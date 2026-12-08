@@ -1,4 +1,4 @@
-import {useRef,useState,type ClipboardEvent} from 'react'
+import {useRef,useState,type ClipboardEvent,type ReactNode} from 'react'
 
 const imageTypes = ['image/png','image/jpeg','image/webp']
 type AddImage = (file:File) => void | Promise<unknown>
@@ -16,12 +16,12 @@ export function pasteComposerImage(event:ClipboardEvent,add:AddImage,disabled=fa
  return true
 }
 
-export function ComposerSticker({disabled,onImage}:{disabled:boolean;onImage:AddImage}) {
+export function ComposerSticker({disabled,onImage,children,summary="Add a Genmoji"}:{disabled:boolean;onImage:AddImage;children?:ReactNode;summary?:string}) {
  const [message,setMessage]=useState('')
  const processing=useRef(false)
 
  return <details>
-  <summary>Add a Genmoji</summary>
+  <summary>{summary}</summary>
   <p>Tap the field, then choose a Genmoji from your Apple keyboard or paste a copied sticker.</p>
   <div role="textbox" aria-label="Insert Genmoji from keyboard" contentEditable={!disabled}
    style={{border:'1px solid currentColor',borderRadius:'0.5rem',minHeight:'2.75rem',padding:'0.5rem'}}
@@ -45,6 +45,7 @@ export function ComposerSticker({disabled,onImage}:{disabled:boolean;onImage:Add
      setMessage('This sticker could not be read. Try copying and pasting it as an image.')
     }finally{processing.current=false}
    }}/>
+  {children}
   {message&&<p role="status">{message}</p>}
  </details>
 }

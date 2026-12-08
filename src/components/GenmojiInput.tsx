@@ -1,3 +1,4 @@
+import {prepareGenmoji} from '../lib/genmoji'
 import {useState} from 'react'
 
 export function GenmojiInput({onAdd,disabled}:{onAdd:(image:string)=>void;disabled:boolean}) {
@@ -6,29 +7,13 @@ export function GenmojiInput({onAdd,disabled}:{onAdd:(image:string)=>void;disabl
 
   async function add(file:File) {
     if(disabled || loading) return
-    if(!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size>8*1024*1024) {
-      setMessage('Choose a PNG, JPEG or WebP image under 8 MB.')
-      return
-    }
     setLoading(true)
-    const url=URL.createObjectURL(file)
     try {
-      const image=new Image()
-      image.src=url
-      await image.decode()
-      const canvas=document.createElement('canvas')
-      const scale=Math.min(1,96/Math.max(image.width,image.height))
-      canvas.width=Math.max(1,Math.round(image.width*scale))
-      canvas.height=Math.max(1,Math.round(image.height*scale))
-      const context=canvas.getContext('2d')
-      if(!context) throw Error()
-      context.drawImage(image,0,0,canvas.width,canvas.height)
-      onAdd(canvas.toDataURL('image/png'))
+      onAdd(await prepareGenmoji(file))
       setMessage('Sticker added to your preview.')
-    } catch {
-      setMessage('This image could not be opened. Try a saved PNG.')
+    } catch (error) {
+      setMessage((error as Error).message || 'This image could not be opened. Try a saved PNG.')
     } finally {
-      URL.revokeObjectURL(url)
       setLoading(false)
     }
   }
