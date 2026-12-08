@@ -1,3 +1,4 @@
+import {BadgeNotificationSettings} from '../components/BadgeNotificationSettings'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {QuestBadgeMark} from '../components/QuestBadgeDesigner'
 import {loadTenantData} from '../lib/tenant'
@@ -49,6 +50,10 @@ export function MissionBadgeStudioPage(){
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {!data&&!error&&<p role="status">Loading badge studio…</p>}
   {data&&<>
+   <BadgeNotificationSettings key={location} location={location} previewAwards={[
+    {key:'design',label:design.title||'Mission badge',count:1,design},
+    {key:'sample',label:'Teamwork',count:1,design:{...defaultQuestBadge,icon:'hands',title:'Teamwork'}},
+   ]}/>
    <form onSubmit={event=>void submit(event,'save')}><fieldset disabled={busy}>
     <legend>Design a badge</legend>
     <div className="quest-badge-designer-fields">

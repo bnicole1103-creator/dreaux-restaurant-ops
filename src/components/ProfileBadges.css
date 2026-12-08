@@ -27,3 +27,28 @@
   box-sizing: border-box;
 }
 .badge-celebration > div { flex-basis: 100%; }
+
+.badge-celebration-preview {
+  position: static;
+  margin: .5rem 0;
+  box-shadow: none;
+}
+
+.badge-celebration-awards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem .75rem;
+  max-height: min(10rem, 30vh);
+  overflow: auto;
+  padding: .25rem 0;
+  margin: .35rem 0 0;
+  list-style: none;
+}
+.badge-celebration-awards li {
+  display: flex;
+  align-items: center;
+  gap: .35rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.badge-celebration-awards .quest-badge-mark { flex: none; width: 1.65rem; height: 1.65rem; font-size: .9rem; }
