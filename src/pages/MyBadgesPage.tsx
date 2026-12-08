@@ -1,23 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { QuestBadgeMark } from '../components/QuestBadgeDesigner'
-import { supabase } from '../lib/supabase'
+import { earnedBadgeLabel, loadBadgeCollection, type BadgeCollection } from '../lib/badgeCollection'
 import { loadTenantData } from '../lib/tenant'
 
-type Collection = {
-  badges: { badge_key: string; label: string; design: unknown; earned: number }[]
-  votes: number
-  threshold: number
-  month: string
-}
-
-const missionLabels: Record<string, string> = {
-  preshift: 'Pre-shift', quiz: 'Daily quiz', tasks: 'Task lists',
-  sales: 'Sales target', challenge: 'Daily challenge',
-}
-
 export function MyBadgesPage() {
-  const [collection, setCollection] = useState<Collection>()
+  const [collection, setCollection] = useState<BadgeCollection>()
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
 
@@ -28,9 +16,8 @@ export function MyBadgesPage() {
         const tenant = await loadTenantData()
         const location = tenant.locations[0]?.id
         if (!location) throw new Error('No active location.')
-        const result = await supabase.rpc('my_badge_collection', { p_location_id: location })
-        if (result.error) throw result.error
-        if (active) setCollection(result.data as Collection)
+        const result = await loadBadgeCollection(location)
+        if (active) setCollection(result)
       } catch (cause) {
         if (active) setError((cause as { message?: string }).message || 'Could not load your badges.')
       }
@@ -58,7 +45,7 @@ export function MyBadgesPage() {
       <h2>Earned badges</h2>
       {collection.badges.length === 0 ? <p>No badges earned yet.</p> :
         <ul>{collection.badges.map(badge => <li key={badge.badge_key}>
-          <QuestBadgeMark design={badge.design} /> {missionLabels[badge.label] ?? badge.label} · {badge.earned} earned
+          <QuestBadgeMark design={badge.design} /> {earnedBadgeLabel(badge.label)} · {badge.earned} earned
         </li>)}</ul>}
     </>}
   </section>

@@ -1,3 +1,4 @@
+import { ProfileBadgesProvider } from './ProfileBadges'
 import {PullToRefresh} from './PullToRefresh'
 import {DirectMessages} from './DirectMessages'
 import {AppThemeRuntime} from './AppThemeRuntime'
@@ -142,7 +143,7 @@ export function AppShell({
   }
 
   return (
-    <div data-design-block="copy.45d24048ce7bc1e6.1" className={`app-shell polished-app${floorWorkspace ? ' app-shell-floor' : ''}`}>
+    <ProfileBadgesProvider key={session.user.id} user={session.user.id}><div data-design-block="copy.45d24048ce7bc1e6.1" className={`app-shell polished-app${floorWorkspace ? ' app-shell-floor' : ''}`}>
       <a className="skip-link" href="#app-main"><PageWord id="sectioncopy.814ff0c2cb2ec5ecee02">{"Skip to content"}</PageWord></a>
 
       <header data-design-block="copy.edeb9250004ef168.1" className="app-header">
@@ -192,7 +193,7 @@ export function AppShell({
         <nav data-design-block="section.e7e3f0725c6512fd5af5" aria-label="More pages">{(floorWorkspace ? links : extras).map(navItem)}</nav>
       </dialog>
 
-    </div>
+    </div></ProfileBadgesProvider>
   )
 }
 // app-polish-v2
