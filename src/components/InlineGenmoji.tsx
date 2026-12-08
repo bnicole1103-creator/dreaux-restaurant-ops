@@ -1,10 +1,10 @@
 import {forwardRef, useEffect, useLayoutEffect, useRef, useState, type CSSProperties} from 'react'
+import {genmojiMarker as marker} from '../lib/inlineGenmojiText'
 import {prepareGenmoji} from '../lib/genmoji'
 import {supabase} from '../lib/supabase'
 import {MediaLinkText} from './MediaLinkText'
 
 type Asset = {name:string; path:string; kind:string}
-const marker = /(\[genmoji:[a-f0-9]{32}\])/g
 const imageStyle: CSSProperties = {height:'1.3em',width:'1.3em',objectFit:'contain',verticalAlign:'middle'}
 const localImage = /^(data:image\/(png|jpeg|webp);base64,|blob:)/
 const assetName = (token:string) => 'genmoji-inline-' + token.slice(9,-1) + '.png'
@@ -163,7 +163,13 @@ export const InlineGenmoji = forwardRef<HTMLDivElement,Props>(function InlineGen
    event.preventDefault()
    if(processing.current||disabled)return
    const blob=Array.from(event.clipboardData.files).find(file=>['image/png','image/jpeg','image/webp'].includes(file.type))
-   if(!blob){document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));return}
+   // Safari can supply a Genmoji picture as clipboard HTML without an image file.
+   const html=event.clipboardData.getData('text/html')
+   const picture=document.createElement('template')
+   if(!blob&&html)picture.innerHTML=html
+   const src=picture.content.querySelector('img')?.getAttribute('src')??''
+   const source=blob??(localImage.test(src)?src:null)
+   if(!source){document.execCommand('insertText',false,event.clipboardData.getData('text/plain'));return}
    const selection=window.getSelection()
    if(!selection?.rangeCount)return
    const range=selection.getRangeAt(0)
@@ -171,7 +177,7 @@ export const InlineGenmoji = forwardRef<HTMLDivElement,Props>(function InlineGen
    const node=imagePlaceholder()
    range.deleteContents();range.insertNode(node);range.setStartAfter(node);range.collapse(true)
    selection.removeAllRanges();selection.addRange(range)
-   void insert(blob,node)
+   void insert(source,node)
   }} onDrop={event=>event.preventDefault()}/>
   <style>{'.inline-genmoji-editor:empty::before{content:attr(data-placeholder);opacity:.55;pointer-events:none}'}</style>
   {error&&<span role="status">{error}</span>}</>
