@@ -1,3 +1,4 @@
+import {assertAttachmentSize, AttachmentSizeError, attachmentRejection} from './attachmentSize'
 import {supabase} from './supabase'
 
 const mediaTypes: Record<string, {extension:string;kind:'image'|'video'|'pdf'}> = {
@@ -20,12 +21,15 @@ export async function uploadPreshiftMedia(location:string,existingCount:number,f
   const mime=file.type||(/\.pdf$/i.test(file.name)?'application/pdf':'')
   const type=mediaTypes[mime]
   if(!Object.prototype.hasOwnProperty.call(mediaTypes,mime))throw Error('Use JPG, PNG, WebP, GIF, PDF, MP4, MOV or WebM.')
-  if(file.size===0||file.size>50*1024*1024)throw Error('Each attachment must be between 1 byte and 50 MB.')
   if(!file.name.trim())throw Error('Choose a named attachment.')
   return {file,mime,...type}
  })
  if(!validated.length)return
  for(const {file,kind} of validated){
+  try{assertAttachmentSize(file,kind==='video')}catch(error){
+   if(error instanceof AttachmentSizeError)throw Error(await attachmentRejection(error))
+   throw error
+  }
   if(kind==='pdf'&&await file.slice(0,5).text()!=='%PDF-')throw Error('Export the file as a PDF and try again.')
  }
  const {data,error}=await supabase.auth.getUser()

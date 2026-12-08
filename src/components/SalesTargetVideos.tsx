@@ -1,3 +1,4 @@
+import {AttachmentSizeError, attachmentRejection} from '../lib/attachmentSize'
 import {TrackedVideo} from './TrackedVideo'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -24,6 +25,18 @@ export function SalesTargetVideos({location,compact=false}:{location:string;comp
   void sign();const timer=setInterval(()=>void sign(),2700000);const focus=()=>{if(document.visibilityState==='visible')void sign()};window.addEventListener('focus',focus);document.addEventListener('visibilitychange',focus)
   return()=>{active=false;clearInterval(timer);window.removeEventListener('focus',focus);document.removeEventListener('visibilitychange',focus)}
  },[paths,refresh])
+ async function selectVideo(file:File){
+  if(lock.current)return
+  lock.current=true;setBusy(true);setError('')
+  try{
+   targetVideoFile(file)
+   setDraft(current=>current?{...current,file,id:crypto.randomUUID()}:current)
+  }catch(error){
+   setDraft(current=>current?{...current,file:null}:current)
+   const detail=error instanceof AttachmentSizeError?await attachmentRejection(error):message(error)
+   if(live.current)setError(detail)
+  }finally{lock.current=false;if(live.current)setBusy(false)}
+ }
  async function save(){if(!draft||lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('')
   try{let path=draft.path
    if(draft.file){const format=targetVideoFile(draft.file);path=location+'/'+draft.id+'/clip.'+format.extension
@@ -58,7 +71,7 @@ export function SalesTargetVideos({location,compact=false}:{location:string;comp
   {canManage&&draft&&<form className="target-clip-editor" onSubmit={e=>{e.preventDefault();void save()}}><fieldset disabled={busy}>
    <legend>{draft.version?'Edit coaching clip':'Add coaching video'}</legend>
    <label>Video title<input required maxLength={160} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
-   {!draft.version&&<label>Short video<input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={!!uploaded.current} onChange={e=>{const file=e.target.files?.[0];if(!file)return;try{targetVideoFile(file);setError('');setDraft({...draft,file,id:crypto.randomUUID()})}catch(err){setError(message(err));e.target.value='';setDraft({...draft,file:null})}}}/><small>MP4 recommended · MOV or WebM also accepted · up to 50 MB per clip.</small></label>}
+   {!draft.version&&<label>Short video<input type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" disabled={!!uploaded.current} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void selectVideo(file)}}/><small>MP4 recommended · MOV or WebM also accepted · up to 50 MB per clip.</small>{draft.file&&<small>{draft.file.name}</small>}</label>}
    <label>Coaching note or transcript (optional)<textarea rows={3} maxLength={1000} value={draft.caption} onChange={e=>setDraft({...draft,caption:e.target.value})}/></label>
    <div className="target-clip-actions"><button type="submit" disabled={!draft.title.trim()||(!draft.path&&!draft.file)}>{busy?'Saving…':draft.version?'Save clip details':'Publish coaching clip'}</button><button type="button" onClick={()=>void cancel()}>Cancel</button></div>
   </fieldset></form>}

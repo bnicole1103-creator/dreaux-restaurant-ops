@@ -1,3 +1,4 @@
+import {AttachmentSizeError, attachmentRejection, videoUploadHint} from '../lib/attachmentSize'
 import {InlineGenmoji, isInlineGenmoji, unusedGenmoji} from './InlineGenmoji'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
@@ -11,6 +12,7 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
  const galleryFiles=files.filter(item=>!isInlineGenmoji(item.file.name))
  const input=useRef<HTMLInputElement>(null),box=useRef<HTMLDivElement>(null),lock=useRef(false),alive=useRef(true),draftFiles=useRef<Draft[]>([]),callbacks=useRef({onSent,onDirty,onBusy})
  callbacks.current={onSent,onDirty,onBusy};draftFiles.current=files
+ const selection=useRef(0)
  const attempt=useRef<{id:string;key:string;paths:Map<string,string>}|null>(null)
  async function cleanup(paths:string[]){if(paths.length)try{await supabase.storage.from(crewMediaBucket).remove(paths)}catch{/* Linked, sent media stays protected by storage policy. */}}
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;for(const f of draftFiles.current)URL.revokeObjectURL(f.url);void cleanup([...(attempt.current?.paths.values()??[])]);callbacks.current.onDirty(false);callbacks.current.onBusy(false)}},[])
@@ -32,11 +34,29 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
   return()=>cancelAnimationFrame(frame)
  },[questDraft])
 
- function addFiles(selected:File[]){try{validateCrewFiles(selected,files.length);setFiles(v=>[...v,...selected.map(file=>({id:crypto.randomUUID(),file,url:URL.createObjectURL(file)}))]);setError('');return true}catch(e){setError(String((e as Error).message));return false}}
+ async function addFiles(selected:File[]){
+  if(!selected.length)return false
+  const current=++selection.current
+  try{
+   validateCrewFiles(selected,draftFiles.current.length)
+   const updated=[...draftFiles.current,...selected.map(file=>({id:crypto.randomUUID(),file,url:URL.createObjectURL(file)}))]
+   draftFiles.current=updated
+   setFiles(updated)
+   setError('')
+   return true
+  }catch(e){
+   setError(e instanceof Error?e.message:String(e))
+   if(e instanceof AttachmentSizeError&&e.video&&e.file.size>0){
+    const detail=await attachmentRejection(e)
+    if(alive.current&&current===selection.current&&!lock.current)setError(detail)
+   }
+   return false
+  }
+ }
  function emoji(value:string){box.current?.focus();document.execCommand("insertText",false,value)}
  async function send(){
   if(lock.current||preparingImage||disabled||!nameReady||!body.trim()&&!files.length)return
-  lock.current=true;setBusy(true);callbacks.current.onBusy(true);setError('')
+  selection.current++;lock.current=true;setBusy(true);callbacks.current.onBusy(true);setError('')
   const key=JSON.stringify([body.trim(),files.map(f=>f.id)])
   try{
    const {data:{user},error:authError}=await supabase.auth.getUser();if(authError||!user)throw Error('Sign in again before sending.')
@@ -61,8 +81,8 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
  }
  return <form className="crew-composer" onSubmit={e=>{e.preventDefault();void send()}}>
   <label>Message the crew<InlineGenmoji ref={box} label="Message the crew" style={{...responseStyle(style),...bubbleStyle(style)}} maxLength={2000} rows={2} placeholder="Write a message or add photos and videos…" value={body} disabled={busy||disabled||!nameReady} onChange={value=>{setBody(value);for(const file of files)if(unusedGenmoji(file.file.name,value))URL.revokeObjectURL(file.url);setFiles(current=>current.filter(file=>!unusedGenmoji(file.file.name,value)))}} onPreparingChange={setPreparingImage} onImage={file=>addFiles([file])}/></label>
-  <input ref={input} className="crew-file-input" type="file" multiple accept={crewMediaAccept} aria-label="Choose chat photos or videos" disabled={busy||disabled||!nameReady} onChange={e=>{addFiles(Array.from(e.target.files??[]));e.target.value=''}}/>
-  <button type="button" disabled={busy||preparingImage||disabled||!nameReady||files.length>=6} onClick={()=>input.current?.click()}>Add photos / videos</button><small>Up to 6 attachments · 50 MB each</small>
+  <input ref={input} className="crew-file-input" type="file" multiple accept={crewMediaAccept} aria-label="Choose chat photos or videos" disabled={busy||disabled||!nameReady} onChange={e=>{void addFiles(Array.from(e.target.files??[]));e.target.value=''}}/>
+  <button type="button" disabled={busy||preparingImage||disabled||!nameReady||files.length>=6} onClick={()=>input.current?.click()}>Add photos / videos</button><small>Up to 6 attachments · 50 MB each. {videoUploadHint}</small>
   {galleryFiles.length>0&&<div className="crew-draft-media">{galleryFiles.map((f,i)=><figure key={f.id}>{f.file.type.startsWith('image/')?<img src={f.url} alt={f.file.name}/>:<video src={f.url} controls playsInline preload="metadata" aria-label={f.file.name}/>}<figcaption>{f.file.name}</figcaption><button type="button" aria-label={'Remove attachment '+(i+1)} disabled={busy||disabled} onClick={()=>{URL.revokeObjectURL(f.url);setFiles(v=>v.filter(x=>x.id!==f.id))}}>Remove</button></figure>)}</div>}
   <div className="wall-emoji-bar" aria-label="Add an emoji">{['✨','😊','🥂','💛','🎉','💪','🙌','😂','🔥','🤝'].map(v=><button type="button" key={v} disabled={busy||disabled||!nameReady} aria-label={'Add '+v} onClick={()=>emoji(v)}>{v}</button>)}</div>
   {error&&<p role="alert">{error} Your draft is kept for retry.</p>}{phase&&<p role="status">{phase}</p>}
