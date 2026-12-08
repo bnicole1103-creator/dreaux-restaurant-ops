@@ -1,14 +1,16 @@
+import './InquiryArrivalOffer.css'
 import { inquiryReservationFields } from '../lib/inquiryReservationFields'
 import { inquirySeatingPreference } from '../lib/reservationSeating'
 import { useEffect, useRef, useState } from 'react'
 import type { InquiryReservationSource } from './InquiryReservationDialog'
-import { nextInquiryArrivalOffers, arrivalClockValue } from '../lib/inquiryArrivalOptions'
+import { availableInquiryArrivalOffers, arrivalClockValue, maxInquiryOfferTimes } from '../lib/inquiryArrivalOptions'
 import { time12 } from '../lib/time12'
 import { confirmationOrigin } from '../lib/reservationConfirmation'
 import { messageComposerUrl } from '../lib/messageComposer'
 import { supabase } from '../lib/supabase'
 
 type Selection = { day: string; arrival: string }
+type Arrivals = ReturnType<typeof availableInquiryArrivalOffers>
 
 export function InquiryArrivalOffer({ location, inquiry, onUse }: {
   location: string
@@ -16,8 +18,10 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
   onUse?: (day: string, time: string) => void
 }) {
   const [selection, setSelection] = useState<Selection | null>(null)
-  const [offer, setOffer] = useState<{ link: string; arrivals: ReturnType<typeof nextInquiryArrivalOffers> } | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [offer, setOffer] = useState<{ link: string; arrivals: Arrivals } | null>(null)
+  const [availability, setAvailability] = useState<{ arrivals: Arrivals; fingerprint: string | null } | null>(null)
+  const [chosenMinutes, setChosenMinutes] = useState<number[]>([])
+  const [busy, setBusy] = useState<'checking' | 'generating' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const lock = useRef(false)
@@ -42,11 +46,10 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
     return () => { active = false; window.clearInterval(timer) }
   }, [location, inquiry.source, inquiry.id])
 
-  async function generate(replace = false) {
+  async function checkAvailability() {
     if (lock.current || !canOffer) return
     lock.current = true
-    setBusy(true)
-    setOffer(null)
+    setBusy('checking')
     setError('')
     setNotice('')
     try {
@@ -54,55 +57,96 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
         p_location_id: location, p_day: inquiry.date,
       }).abortSignal(AbortSignal.timeout(15000))
       if (capacity.error) throw capacity.error
-      const arrivals = capacity.data?.configured ? nextInquiryArrivalOffers(capacity.data, inquiry) : []
+      const arrivals = capacity.data?.configured ? availableInquiryArrivalOffers(capacity.data, inquiry) : []
+      setAvailability({ arrivals, fingerprint: capacity.data?.fingerprint ?? null })
+      setChosenMinutes(current => current.filter(minute => arrivals.some(option => option.minute === minute)))
+    } catch (caught) {
+      setAvailability(null)
+      setError((caught as Error).message || 'Could not check available times.')
+    } finally {
+      lock.current = false
+      setBusy(null)
+    }
+  }
+
+  async function generate() {
+    if (lock.current || !canOffer || !availability) return
+    const arrivals = availability.arrivals.filter(option => chosenMinutes.includes(option.minute))
+    if (availability.arrivals.length && !arrivals.length) return
+    const replace = !!selection
+    if (replace && !window.confirm('Replace this offer and ask the guest to make a new selection?')) return
+    lock.current = true
+    setBusy('generating')
+    setError('')
+    setNotice('')
+    try {
       const {name, phone, email, time} = inquiryReservationFields(inquiry)
       const result = await supabase.rpc('inquiry_guest_followup_create', {
         ...args, p_day: inquiry.date, p_party: guests, p_minutes: arrivals.map(option=>option.minute),
-        p_fingerprint: capacity.data?.fingerprint ?? null, p_replace: replace,
+        p_fingerprint: availability.fingerprint, p_replace: replace,
         p_contact: {name, phone, email, time, details: {seatingPreference: inquirySeatingPreference(inquiry.details)}},
       }).abortSignal(AbortSignal.timeout(15000))
       if (result.error) throw result.error
       setSelection(null)
       setOffer({ link: confirmationOrigin + '/reservation-arrival-options#token=' + result.data, arrivals })
+      setAvailability(null)
     } catch (caught) {
-      setError((caught as Error).message)
+      setError((caught as Error).message || 'Could not generate the guest link.')
     } finally {
       lock.current = false
-      setBusy(false)
+      setBusy(null)
     }
   }
 
   const time = selection && arrivalClockValue(new Date(selection.arrival))
   const preference = inquirySeatingPreference(inquiry.details)
-  const offeredTimes = offer?.arrivals.map(option => {
+  function arrivalLabel(option: Arrivals[number]) {
     const time = time12(arrivalClockValue(new Date(option.minute * 60000)))
     const area = preference === 'indoor' && option.area === 'outdoor seating in the Courtyard'
       ? 'outdoor Courtyard seating only' : option.area
     return area ? time + ' (' + area + ')' : time
-  }).join(', ')
+  }
+  const offeredTimes = offer?.arrivals.map(arrivalLabel).join(', ')
   const noAlternateTimes = offer?.arrivals.length === 0
-  const message = offer && 'JusTini’s New Orleans: The reservation times you requested are unavailable. ' +
+  const message = offer && 'JusTini’s New Orleans: Thanks for your reservation inquiry. ' +
     (offeredTimes ? 'Available on ' + inquiry.date + ': ' + offeredTimes + ' Central. ' : '') +
     'Use this link to ' + (offeredTimes ? 'choose a time, ' : '') +
     'pick another date or join the waitlist: ' + offer.link
   const sms = message && messageComposerUrl(inquiry.phone, message, /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent))
 
   return <section aria-label="Alternate arrival times">
-    {selection && time ? <>
+    {selection && time && <>
       <p role="status"><strong>Guest selected {time12(time)} Central on {selection.day}.</strong></p>
-      {canOffer && <button type="button" disabled={busy} onClick={() => {
-        if (window.confirm('Replace this offer and ask the guest to select a new time?')) void generate(true)
-      }}>{busy ? 'Checking availability…' : 'Replace arrival offer'}</button>}
       {onUse && <button type="button" onClick={() => onUse(selection.day, time)}>Use guest’s selected time</button>}
-    </> : <>
-      <button type="button" disabled={busy || !canOffer} onClick={() => void generate()}>
-        {busy ? 'Checking availability…' : 'Generate guest options link'}
+    </>}
+    {canOffer ? <button type="button" disabled={!!busy} onClick={() => void checkAvailability()}>
+      {busy === 'checking' ? 'Checking availability…' : availability ? 'Refresh available times'
+        : selection ? 'Choose replacement times' : 'Choose available times'}
+    </button> : <p>Add the inquiry date and party size to offer alternate times.</p>}
+    {availability && <>
+      {availability.arrivals.length ? <fieldset disabled={!!busy}>
+        <legend>Times to offer · {inquiry.date} · Central</legend>
+        <p>Choose up to {maxInquiryOfferTimes} times. Selected times: {chosenMinutes.length}.</p>
+        <div className="inquiry-offer-times">{availability.arrivals.map(option => {
+          const checked = chosenMinutes.includes(option.minute)
+          return <label key={option.minute}>
+            <input type="checkbox" checked={checked} disabled={!checked && chosenMinutes.length >= maxInquiryOfferTimes}
+              onChange={event => {
+                const select = event.currentTarget.checked
+                setChosenMinutes(current => select ? [...current, option.minute] : current.filter(minute => minute !== option.minute))
+              }}/>
+            <span>{arrivalLabel(option)}</span>
+          </label>
+        })}</div>
+      </fieldset> : <p role="status">No available times found for {inquiry.date}. You can send a link for another date or the waitlist.</p>}
+      <button type="button" disabled={!!busy || (!!availability.arrivals.length && !chosenMinutes.length)}
+        onClick={() => void generate()}>
+        {busy === 'generating' ? 'Generating link…' : availability.arrivals.length ? 'Generate guest options link' : 'Generate date and waitlist link'}
       </button>
-      {!canOffer && <p>Add the inquiry date and party size to offer alternate times.</p>}
     </>}
     {message && (noAlternateTimes || !selection) && <>
       {noAlternateTimes ? <p role="status">No alternate times found for {inquiry.date}.</p> : <p>Offering {offeredTimes} Central on {inquiry.date}.</p>}
-      <label>Guest invitation<textarea readOnly rows={4} value={message} onFocus={event => event.target.select()} /></label>
+      <label>{availability ? 'Previously generated invitation' : 'Guest invitation'}<textarea readOnly rows={4} value={message} onFocus={event => event.target.select()} /></label>
       <div className="feed-actions">
         <button type="button" onClick={() => void Promise.resolve().then(() => navigator.clipboard.writeText(message))
           .then(() => setNotice('Message copied.')).catch(() => setNotice('Select the message text to copy it.'))}>Copy invitation</button>

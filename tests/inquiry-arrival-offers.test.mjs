@@ -6,21 +6,26 @@ import { build } from 'esbuild'
 const { outputFiles } = await build({
   entryPoints: ['src/lib/inquiryArrivalOptions.ts'], bundle: true, format: 'esm', write: false,
 })
-const { nextInquiryArrivalOffers } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
-const nextInquiryArrivals = (...args) => nextInquiryArrivalOffers(...args).map(option=>option.minute)
+const { availableInquiryArrivalOffers } = await import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'))
+const availableMinutes = (...args) => availableInquiryArrivalOffers(...args).map(option=>option.minute)
 const minute = hour => Date.parse('2026-11-19T' + hour + ':00-06:00') / 60000
 const slots = ['17:00', '17:30', '18:00', '18:30', '19:00'].map(clock => ({ value: minute(clock), label: clock }))
 const data = {
-  day: '2026-11-19', configured: true, now: minute('16:00'), close: minute('21:00'),
+  day: '2026-11-19', configured: true, now: minute('16:00'), open: minute('16:30'), close: minute('21:00'),
   config: { duration: 60, buffer: 15, joinGroups: [], blockedTables: [] },
   tables: [{ id: 't', name: 'T1', seats: 4, room: 'r', roomName: 'Dining room' }],
   bookings: [{ id: 'existing', party: 4, tableIds: ['t'], start: minute('17:00'), end: minute('18:00'), room: '', version: 1 }],
   slots,
 }
-assert.deepEqual(nextInquiryArrivals(data, {
-  guests: 4, details: { time: '5:00 PM', secondTime: '19:00:00' },
-}), [minute('18:30')], 'skips conflicts including reset time and excludes the guest’s earlier requests')
-assert.deepEqual(nextInquiryArrivals(data, { guests: 6, details: {} }), [])
+assert.deepEqual(availableMinutes(data, {
+  guests: 4, details: { time: '7:00 PM' },
+}), [minute('18:30'), minute('19:00')], 'shows available slots around the requested time and skips conflicts including reset time')
+const openSlots = ['16:00', '16:30', '17:00', '17:30', '18:00', '20:45', '21:00']
+  .map(clock => ({ value: minute(clock), label: clock }))
+assert.deepEqual(availableMinutes({ ...data, bookings: [], slots: openSlots }, { guests: 4, details: {} }),
+  ['16:30', '17:00', '17:30', '18:00', '20:45'].map(minute),
+  'shows more than three pickable slots while excluding elapsed times and arrivals after the cutoff')
+assert.deepEqual(availableMinutes(data, { guests: 6, details: {} }), [])
 
 const db = new PGlite()
 try {
@@ -46,7 +51,8 @@ try {
     CREATE FUNCTION public.reservation_capacity_load(uuid,date) RETURNS jsonb LANGUAGE sql AS $$
     SELECT jsonb_build_object('configured',true,'config','{"closed":false}'::jsonb,'fingerprint','current',
       'close',extract(epoch from (($2+time '22:00') AT TIME ZONE 'America/Chicago'))/60,
-      'slots',jsonb_build_array(jsonb_build_object('value',extract(epoch from (($2+time '18:00') AT TIME ZONE 'America/Chicago'))/60)))
+      'slots',(select jsonb_agg(jsonb_build_object('value',extract(epoch from (($2+clock) AT TIME ZONE 'America/Chicago'))/60))
+       from unnest(array[time '18:00',time '18:30',time '19:00']) clock))
     $$;
     INSERT INTO public.locations VALUES ('11111111-1111-1111-1111-111111111111');
     SET "test.user"='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -94,6 +100,11 @@ try {
   const waitlist = await createFollowup('waitlist')
   const dateToken = await createFollowup('date')
   const mixedToken = await createFollowup('mixed',true)
+  const chosenToken = await one(`
+    SELECT public.inquiry_guest_followup_create($1,'Guest form','selected-options',${day},4,
+      ARRAY[(extract(epoch from (((${day})+time '18:00') AT TIME ZONE 'America/Chicago'))/60)::bigint,
+            (extract(epoch from (((${day})+time '19:00') AT TIME ZONE 'America/Chicago'))/60)::bigint],
+      'current','{"name":"Test Guest","phone":"5045551111","time":"19:00","details":{}}'::jsonb) AS value`, [loc])
   const list = (offset = 0) => one(`SELECT public.inquiry_guest_followup_list($1,(${day})+${offset}) AS value`,[loc])
   const followup = (link) => one('SELECT public.inquiry_guest_followup($1) AS value',[link])
   const request = (link, kind, offset) => one(`
@@ -110,6 +121,9 @@ try {
   assert.equal((await request(waitlist,'waitlist',0)).request_kind,'waitlist')
   assert.equal((await request(waitlist,'date',1)).request_kind,'waitlist','submitted requests are idempotent')
   assert.equal((await request(dateToken,'date',1)).request_kind,'date')
+  const chosenOptions=(await followup(chosenToken)).options
+  assert.deepEqual(chosenOptions.map(option=>new Date(option).getUTCMinutes()),[0,0],
+    'guest receives only the two selected times, with the unselected half-hour excluded')
   const mixedOption=(await followup(mixedToken)).options[0]
   assert.ok(mixedOption)
   await request(mixedToken,'waitlist',0)
