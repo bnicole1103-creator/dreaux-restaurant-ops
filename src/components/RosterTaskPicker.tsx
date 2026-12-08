@@ -66,6 +66,21 @@ export function RosterTaskPicker({ catalog, position, options, value, onChange }
   })
   return <details>
     <summary>Task lists · {value.length?value.length+' selected':'Choose lists (optional)'}</summary>
+    <details>
+      <summary>Selected task lists · {value.length}</summary>
+      {!value.length&&<p>No task lists selected.</p>}
+      <div style={{display:'grid',gap:8}}>{value.map(item=>{
+        const option=optionsById.get(item.id)
+        const template=templates[item.id]
+        return <div key={item.id}>
+          <label style={{display:'flex',gap:8,alignItems:'start'}}><input type="checkbox" checked
+            onChange={()=>onChange(value.filter(pick=>pick.id!==item.id))}/>
+            {option?.title??template?.title??'Unavailable task list'}{!option?' · No longer available':''}
+          </label>
+          {template&&<details><summary>Preview tasks</summary><ol>{template.items.map((task,index)=><li key={index}>{task}</li>)}</ol></details>}
+        </div>
+      })}</div>
+    </details>
     <label>Find a task list or group<input value={query} onChange={event=>setQuery(event.target.value)}/></label>
     <label><input type="checkbox" checked={showOther} onChange={event=>setShowOther(event.target.checked)}/>Show lists for other positions</label>
     {!catalog&&<p role="status">Loading saved groups…</p>}
@@ -77,7 +92,7 @@ export function RosterTaskPicker({ catalog, position, options, value, onChange }
         const remaining=group.lists.filter(list=>!selected.has(list.id))
         return <details key={group.id}>
           <summary>{group.name} · {group.lists.length} available {group.lists.length===1?'list':'lists'} · {group.kind}</summary>
-          {group.lists.length>0&&<ul>{group.lists.map(list=><li key={list.id}>{list.title}{selected.has(list.id)?' · Selected':''}</li>)}</ul>}
+          {group.lists.length>0&&<ul>{group.lists.map(list=><li key={list.id}><label style={{display:'flex',gap:8,alignItems:'start'}}><input type="checkbox" checked={selected.has(list.id)} onChange={event=>onChange(event.target.checked?[...value,{id:list.id,version:list.version}]:value.filter(item=>item.id!==list.id))}/>{list.title}</label></li>)}</ul>}
           {group.missing>0&&<p>{group.missing} saved {group.missing===1?'list is':'lists are'} no longer available here.</p>}
           <button type="button" disabled={!remaining.length} onClick={()=>onChange([...value,...remaining.map(({id,version})=>({id,version}))])}>
             {remaining.length?'Add group to this shift':group.lists.length?'Group already selected':'No lists available'}
