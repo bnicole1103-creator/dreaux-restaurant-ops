@@ -1,4 +1,4 @@
-import {ComposerSticker,pasteComposerImage} from './ComposerSticker'
+import {InlineGenmoji, isInlineGenmoji, unusedGenmoji} from './InlineGenmoji'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {crewMediaBucket,crewMediaTypes,crewMediaAccept,validateCrewFiles,type CrewMediaAsset} from '../lib/crewMedia'
@@ -7,8 +7,9 @@ import './CrewChatMedia.css'
 type Draft={id:string;file:File;url:string}
 type Props={location:string;date:string;style:ChatWallStyle;disabled:boolean;nameReady:boolean;questDraft?:{message:string}|null;onSent:()=>void;onDirty:(v:boolean)=>void;onBusy:(v:boolean)=>void}
 export function CrewChatComposer({location,date,style,disabled,nameReady,questDraft,onSent,onDirty,onBusy}:Props){
- const [body,setBody]=useState(''),[files,setFiles]=useState<Draft[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState('')
- const input=useRef<HTMLInputElement>(null),box=useRef<HTMLTextAreaElement>(null),lock=useRef(false),alive=useRef(true),draftFiles=useRef<Draft[]>([]),callbacks=useRef({onSent,onDirty,onBusy})
+ const [body,setBody]=useState(''),[files,setFiles]=useState<Draft[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[phase,setPhase]=useState(''),[preparingImage,setPreparingImage]=useState(false)
+ const galleryFiles=files.filter(item=>!isInlineGenmoji(item.file.name))
+ const input=useRef<HTMLInputElement>(null),box=useRef<HTMLDivElement>(null),lock=useRef(false),alive=useRef(true),draftFiles=useRef<Draft[]>([]),callbacks=useRef({onSent,onDirty,onBusy})
  callbacks.current={onSent,onDirty,onBusy};draftFiles.current=files
  const attempt=useRef<{id:string;key:string;paths:Map<string,string>}|null>(null)
  async function cleanup(paths:string[]){if(paths.length)try{await supabase.storage.from(crewMediaBucket).remove(paths)}catch{/* Linked, sent media stays protected by storage policy. */}}
@@ -19,7 +20,7 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
   const frame=requestAnimationFrame(()=>{
    const element=box.current
    if(!element||lock.current)return
-   const prior=element.value
+   const prior=body
    if(!prior.includes(questDraft.message)){
     const next=prior.trim()?prior+'\n'+questDraft.message:questDraft.message
     if(next.length<=2000){setBody(next);setError('')}
@@ -31,10 +32,10 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
   return()=>cancelAnimationFrame(frame)
  },[questDraft])
 
- function addFiles(selected:File[]){try{validateCrewFiles(selected,files.length);setFiles(v=>[...v,...selected.map(file=>({id:crypto.randomUUID(),file,url:URL.createObjectURL(file)}))]);setError('')}catch(e){setError(String((e as Error).message))}}
- function emoji(value:string){const start=box.current?.selectionStart??body.length,end=box.current?.selectionEnd??body.length;const next=body.slice(0,start)+value+body.slice(end);if(next.length>2000)return;setBody(next);requestAnimationFrame(()=>{box.current?.focus();box.current?.setSelectionRange(start+value.length,start+value.length)})}
+ function addFiles(selected:File[]){try{validateCrewFiles(selected,files.length);setFiles(v=>[...v,...selected.map(file=>({id:crypto.randomUUID(),file,url:URL.createObjectURL(file)}))]);setError('');return true}catch(e){setError(String((e as Error).message));return false}}
+ function emoji(value:string){box.current?.focus();document.execCommand("insertText",false,value)}
  async function send(){
-  if(lock.current||disabled||!nameReady||!body.trim()&&!files.length)return
+  if(lock.current||preparingImage||disabled||!nameReady||!body.trim()&&!files.length)return
   lock.current=true;setBusy(true);callbacks.current.onBusy(true);setError('')
   const key=JSON.stringify([body.trim(),files.map(f=>f.id)])
   try{
@@ -59,12 +60,12 @@ export function CrewChatComposer({location,date,style,disabled,nameReady,questDr
   finally{lock.current=false;if(alive.current){setBusy(false);setPhase('');callbacks.current.onBusy(false)}}
  }
  return <form className="crew-composer" onSubmit={e=>{e.preventDefault();void send()}}>
-  <label>Message the crew<textarea ref={box} style={{...responseStyle(style),...bubbleStyle(style),color:responseStyle(style).color}} maxLength={2000} rows={2} placeholder="Write a message or add photos and videos…" value={body} disabled={busy||disabled} onPaste={event=>{pasteComposerImage(event,file=>addFiles([file]),busy||disabled||!nameReady)}} onChange={e=>setBody(e.target.value)}/></label><ComposerSticker disabled={busy||disabled||!nameReady} onImage={file=>addFiles([file])}/>
+  <label>Message the crew<InlineGenmoji ref={box} label="Message the crew" style={{...responseStyle(style),...bubbleStyle(style)}} maxLength={2000} rows={2} placeholder="Write a message or add photos and videos…" value={body} disabled={busy||disabled||!nameReady} onChange={value=>{setBody(value);for(const file of files)if(unusedGenmoji(file.file.name,value))URL.revokeObjectURL(file.url);setFiles(current=>current.filter(file=>!unusedGenmoji(file.file.name,value)))}} onPreparingChange={setPreparingImage} onImage={file=>addFiles([file])}/></label>
   <input ref={input} className="crew-file-input" type="file" multiple accept={crewMediaAccept} aria-label="Choose chat photos or videos" disabled={busy||disabled||!nameReady} onChange={e=>{addFiles(Array.from(e.target.files??[]));e.target.value=''}}/>
-  <button type="button" disabled={busy||disabled||!nameReady||files.length>=6} onClick={()=>input.current?.click()}>Add photos / videos</button><small>Up to 6 attachments · 50 MB each</small>
-  {files.length>0&&<div className="crew-draft-media">{files.map((f,i)=><figure key={f.id}>{f.file.type.startsWith('image/')?<img src={f.url} alt={f.file.name}/>:<video src={f.url} controls playsInline preload="metadata" aria-label={f.file.name}/>}<figcaption>{f.file.name}</figcaption><button type="button" aria-label={'Remove attachment '+(i+1)} disabled={busy||disabled} onClick={()=>{URL.revokeObjectURL(f.url);setFiles(v=>v.filter(x=>x.id!==f.id))}}>Remove</button></figure>)}</div>}
-  <div className="wall-emoji-bar" aria-label="Add an emoji">{['✨','😊','🥂','💛','🎉','💪','🙌','😂','🔥','🤝'].map(v=><button type="button" key={v} disabled={busy||disabled} aria-label={'Add '+v} onClick={()=>emoji(v)}>{v}</button>)}</div>
+  <button type="button" disabled={busy||preparingImage||disabled||!nameReady||files.length>=6} onClick={()=>input.current?.click()}>Add photos / videos</button><small>Up to 6 attachments · 50 MB each</small>
+  {galleryFiles.length>0&&<div className="crew-draft-media">{galleryFiles.map((f,i)=><figure key={f.id}>{f.file.type.startsWith('image/')?<img src={f.url} alt={f.file.name}/>:<video src={f.url} controls playsInline preload="metadata" aria-label={f.file.name}/>}<figcaption>{f.file.name}</figcaption><button type="button" aria-label={'Remove attachment '+(i+1)} disabled={busy||disabled} onClick={()=>{URL.revokeObjectURL(f.url);setFiles(v=>v.filter(x=>x.id!==f.id))}}>Remove</button></figure>)}</div>}
+  <div className="wall-emoji-bar" aria-label="Add an emoji">{['✨','😊','🥂','💛','🎉','💪','🙌','😂','🔥','🤝'].map(v=><button type="button" key={v} disabled={busy||disabled||!nameReady} aria-label={'Add '+v} onClick={()=>emoji(v)}>{v}</button>)}</div>
   {error&&<p role="alert">{error} Your draft is kept for retry.</p>}{phase&&<p role="status">{phase}</p>}
-  <div><small>{body.length}/2000</small><button type="submit" disabled={busy||disabled||!nameReady||!body.trim()&&!files.length}>{busy?'Sending…':'Send message ↗'}</button></div>
+  <div><small>{body.length}/2000</small><button type="submit" disabled={busy||preparingImage||disabled||!nameReady||!body.trim()&&!files.length}>{busy?'Sending…':preparingImage?'Adding Genmoji…':'Send message ↗'}</button></div>
  </form>
 }
