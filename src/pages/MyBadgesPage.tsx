@@ -35,18 +35,20 @@ export function MyBadgesPage() {
     }}>Try again</button></p>}
     {!collection && !error && <p role="status">Loading badges…</p>}
     {collection && <>
-      <h2>🤝 Teamwork</h2>
-      <p>Earn one Teamwork badge each month when {collection.threshold} different coworkers recognize you in Closeout.</p>
-      <progress aria-label="Monthly Teamwork badge progress" max={collection.threshold}
-        value={Math.min(collection.votes, collection.threshold)} />
-      <p>{Math.min(collection.votes, collection.threshold)} of {collection.threshold} coworkers needed in {
-        new Date(collection.month + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-      }{collection.votes >= collection.threshold && ' · Badge earned'}</p>
       <h2>Earned badges</h2>
       {collection.badges.length === 0 ? <p>No badges earned yet.</p> :
         <ul>{collection.badges.map(badge => <li key={badge.badge_key}>
           <QuestBadgeMark design={badge.design} /> {earnedBadgeLabel(badge.label)} · {badge.earned} earned
         </li>)}</ul>}
+      <details>
+        <summary>Teamwork progress for this month</summary>
+      <p>Earn one Teamwork badge each month when {collection.threshold} different coworkers recognize you in Closeout.</p>
+      <progress aria-label="Monthly Teamwork badge progress" max={collection.threshold}
+        value={Math.min(collection.votes, collection.threshold)} />
+      <p>{Math.min(collection.votes, collection.threshold)} of {collection.threshold} coworkers recognized you in {
+        new Date(collection.month + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+      }{collection.votes >= collection.threshold && ' · Badge earned'}</p>
+      </details>
     </>}
   </section>
 }
