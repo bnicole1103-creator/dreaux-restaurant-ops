@@ -1,3 +1,4 @@
+import {ReservationRewards} from '../components/GuestRewards'
 import '../components/CanceledReservationActions.css'
 import {time12} from '../lib/time12'
 import {useEffect,useRef,useState} from 'react'
@@ -61,6 +62,7 @@ export function ReservationGuestConfirmation(){
     {busy==='cancel'?'Canceling…':'Cancel reservation'}
    </button>
   </> : !error&&<p role="status">Loading your reservation…</p>}
+  {confirmed&&!booking?.canceled&&<ReservationRewards key={token} token={token}/>}
   {contact?.ready&&<p>Questions or changes? <a href={'mailto:'+contact.email}>{contact.email}</a> · {contact.phone}</p>}
   <p><a href="/privacy">Privacy Policy & Messaging Terms</a></p>
  </main>

@@ -1,3 +1,4 @@
+import {GuestRewardsPage} from './components/GuestRewards'
 import {PageCanvas} from './components/PageLayout'
 import {AccessSection} from './components/AppAccess'
 import {AppAccessProvider,AppPageAccess} from './components/AppAccess'
@@ -127,6 +128,7 @@ function AppContent() {
     }
   }, [])
 
+  if (walkinPath.replace(/\/$/,'') === '/guest-rewards') return <GuestRewardsPage/>
   if (walkinPath === '/privacy' || walkinPath === '/privacy/') return <ReservationPrivacy/>
   if (walkinPath === '/reservation-confirmation' || walkinPath === '/reservation-confirmation/') return <ReservationGuestConfirmation/>
   if (walkinPath.startsWith('/guest-feedback/')) return <PageCanvas><GuestFeedbackPage key={walkinPath} publicKey={walkinPath.slice('/guest-feedback/'.length)} /></PageCanvas>

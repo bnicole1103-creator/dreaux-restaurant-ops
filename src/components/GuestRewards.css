@@ -1,0 +1,26 @@
+.guest-rewards-page { max-width: 760px; margin: 24px auto; }
+.guest-rewards {
+  margin: 1.25rem 0;
+  padding: clamp(.75rem, 3vw, 1.5rem);
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background: var(--app-card);
+}
+.guest-rewards-progress progress { display: block; width: 100%; }
+.guest-rewards-tiers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .5rem;
+  list-style: none;
+  padding: 0;
+}
+.guest-rewards-tiers li {
+  display: grid;
+  gap: .2rem;
+  padding: .65rem;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.guest-rewards-tiers li[data-earned="true"] { background: var(--app-background); }
+.guest-rewards-tiers li > span { font-size: 1.5rem; }
