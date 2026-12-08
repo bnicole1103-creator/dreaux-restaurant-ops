@@ -1,3 +1,4 @@
+import {Link} from 'react-router-dom'
 import {BadgeNotificationSettings} from '../components/BadgeNotificationSettings'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {QuestBadgeMark} from '../components/QuestBadgeDesigner'
@@ -46,7 +47,8 @@ export function MissionBadgeStudioPage(){
   finally{lock.current=false;setBusy(false)}
  }
  return <main className="page">
-  <h1>Mission badges</h1>
+  <Link className="workspace-back" to="/settings">← Settings</Link>
+  <h1>Mission Badges</h1>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {!data&&!error&&<p role="status">Loading badge studio…</p>}
   {data&&<>
