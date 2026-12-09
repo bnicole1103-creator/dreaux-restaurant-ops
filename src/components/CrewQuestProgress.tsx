@@ -14,7 +14,7 @@ type Total = {assigned:number;done:number}
 type TeamProgress = {scheduled:number;missions:Record<string,Total|undefined>}
 
 type Mission = (typeof shiftQuestMissions)[number]
-type Staff = {user_id:string;name:string;done:boolean;awarded:boolean;unfinished_task_lists?:{id:string;title:string;items:string[]}[]|null}
+type Staff = {user_id:string;name:string;done:boolean;awarded:boolean;deadline?:string|null;missed_deadline?:boolean;missed_lists?:string[];notice_sent?:boolean;unfinished_task_lists?:{id:string;title:string;items:string[]}[]|null}
 type MissionDetail = {badge:unknown;staff:Staff[]}
 
 function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:string;day:string;mission:Mission;revision:number;onClose:()=>void;onAward:()=>void}){
@@ -22,19 +22,26 @@ function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:
  const [error,setError]=useState('')
  const [noticeFeedback,setNoticeFeedback]=useState('')
  const [noticeError,setNoticeError]=useState('')
- const [sent,setSent]=useState<Record<string,boolean>>({})
+ const [checked,setChecked]=useState<string[]>([])
+ const [showNotices,setShowNotices]=useState(false)
  const [sending,setSending]=useState(false)
  const [busy,setBusy]=useState(false)
  const [retry,setRetry]=useState(0)
  const lock=useRef(false)
  const args={p_location_id:location,p_day:day,p_mission:mission.key}
+ const timed=['preshift','quiz','tasks'].includes(mission.key)
+ const eligible=detail?.staff.filter(person=>!person.notice_sent&&(timed?person.missed_deadline:!person.done&&day<=serviceDay()))??[]
+ const selectedIds=eligible.filter(person=>checked.includes(person.user_id)).map(person=>person.user_id)
+ const cutoff=(value:string)=>new Intl.DateTimeFormat('en-US',{
+  timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',timeZoneName:'short',
+ }).format(new Date(value))
  useEffect(()=>{
   if(busy)return
   const controller=new AbortController()
   const timeout=setTimeout(()=>controller.abort(),15000)
   let active=true
   setError('')
-  void Promise.resolve(supabase.rpc('crew_mission_detail',args).abortSignal(controller.signal)).then(result=>{
+  void Promise.resolve(supabase.rpc('crew_mission_detail_with_deadlines',args).abortSignal(controller.signal)).then(result=>{
    if(!active)return
    if(result.error)setError(result.error.message)
    else setDetail(result.data)
@@ -45,21 +52,29 @@ function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:
   if(lock.current||person.awarded||!person.done)return
   lock.current=true;setBusy(true);setError('')
   try{
-   const result=await supabase.rpc('crew_mission_detail',{...args,p_award_user:person.user_id})
+   const result=await supabase.rpc('crew_mission_detail_with_deadlines',{...args,p_award_user:person.user_id})
    if(result.error)throw result.error
    setDetail(result.data);onAward()
   }catch(problem){setError(String((problem as Error).message??problem))}
   finally{lock.current=false;setBusy(false)}
  }
- async function sendNotice(person:Staff){
-  if(lock.current||person.done||sent[person.user_id])return
-  if(!window.confirm('Send '+person.name+' a private missed-deadline notice for '+mission.label+' on '+serviceDateLabel(day)+'?'))return
+ async function sendNotices(){
+  if(lock.current||!selectedIds.length)return
+  if(!window.confirm('Send private missed-deadline notices to '+selectedIds.length+' selected staff for '+mission.label+'?'))return
   lock.current=true;setSending(true);setNoticeError('');setNoticeFeedback('')
   try{
-   const {data,error}=await supabase.rpc('send_mission_deadline_notice',{...args,p_user_id:person.user_id})
+   const {data,error}=await supabase.rpc('send_mission_deadline_notices',{...args,p_user_ids:selectedIds})
    if(error)throw error
-   setSent(current=>({...current,[person.user_id]:true}))
-   setNoticeFeedback(data?'Notice sent to '+person.name+'.':'A notice was already sent to '+person.name+'.')
+   const result=data as {sent:string[];already_sent:string[];ineligible:string[]}
+   const delivered=new Set([...result.sent,...result.already_sent])
+   setDetail(current=>current&&({...current,staff:current.staff.map(person=>delivered.has(person.user_id)?{...person,notice_sent:true}:person)}))
+   setChecked([])
+   setNoticeFeedback([
+    result.sent.length+' sent',
+    result.already_sent.length?result.already_sent.length+' already sent':'',
+    result.ineligible.length?result.ineligible.length+' no longer eligible':'',
+   ].filter(Boolean).join(' · '))
+   setRetry(value=>value+1)
   }catch(problem){setNoticeError(String((problem as Error).message??problem))}
   finally{lock.current=false;setSending(false)}
  }
@@ -72,6 +87,20 @@ function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:
   {detail&&(detail.staff.length===0?<p>No staff assigned to this mission.</p>:<>
    <p><QuestBadgeMark design={detail.badge}/> {safeQuestBadge(detail.badge).title}</p>
    <p>Badges awarded · {awardedCount}. Completion reflects the work currently recorded for this shift.</p>
+   <button type="button" aria-expanded={showNotices} onClick={()=>setShowNotices(value=>!value)}>Missed notifications</button>
+   {showNotices&&<fieldset disabled={busy||sending}>
+    <legend>{timed?'Employees who missed a deadline':'Employees with incomplete missions'}</legend>
+    {eligible.length?<ul className="crew-mission-staff">{eligible.map(person=><li key={person.user_id}>
+     <label><input type="checkbox" checked={checked.includes(person.user_id)} onChange={event=>{
+      const checkedNow=event.target.checked
+      setChecked(current=>checkedNow?[...current,person.user_id]:current.filter(id=>id!==person.user_id))
+     }}/> {person.name}{person.done?' · Completed late':''}{person.deadline?' · Due '+cutoff(person.deadline):''}</label>
+     {!!person.missed_lists?.length&&<small>{person.missed_lists.join(' · ')}</small>}
+    </li>)}</ul>:<p>No eligible employees to notify.</p>}
+    <button type="button" disabled={!selectedIds.length} onClick={()=>void sendNotices()}>
+     {sending?'Sending…':'Send selected notices'+(selectedIds.length?' ('+selectedIds.length+')':'')}
+    </button>
+   </fieldset>}
    {[true,false].map(done=>{
     const staff=detail.staff.filter(person=>person.done===done)
     return <section key={String(done)}><h3>{done?'Completed':'Still to do'} · {staff.length}</h3>
@@ -84,9 +113,9 @@ function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:
        </div>):<p>{person.unfinished_task_lists?'No unfinished checklist items.':'Checklist details are unavailable.'}</p>}
       </details>:<strong>{person.name}</strong>}
       {person.awarded?<span>{person.done?'Badge awarded':'Badge awarded · work still open'}</span>:done&&<button type="button" disabled={busy||sending} aria-label={'Award badge to '+person.name} onClick={()=>void award(person)}>Award badge</button>}
-      {!done&&day<=serviceDay()&&(sent[person.user_id]?<span>Notice sent</span>:
-        <button type="button" disabled={busy||sending} aria-label={'Send missed-deadline notice to '+person.name}
-          onClick={()=>void sendNotice(person)}>Send missed-deadline notice</button>)}
+      {person.missed_deadline&&<span>Deadline missed{person.deadline&&' · '+cutoff(person.deadline)}{person.done&&' · Completed late'}</span>}
+      {!person.missed_deadline&&!done&&person.deadline&&<span>Due {cutoff(person.deadline)}</span>}
+      {person.notice_sent&&<span>Notice sent</span>}
      </li>)}</ul>:<p>{done?'Nobody has completed this mission yet.':'Everyone assigned has completed this mission.'}</p>}
     </section>
    })}

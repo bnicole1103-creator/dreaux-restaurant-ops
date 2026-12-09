@@ -220,6 +220,8 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
           <div>
             <strong>{missionBadge?.label??label}</strong>
             <small>{progress?.detail ?? 'Checking…'}</small>
+            {progress?.state==='open'&&(key==='preshift'||key==='quiz')&&<small>Due within 60 minutes of your scheduled start.</small>}
+            {progress?.state==='open'&&key==='tasks'&&<small>Opening lists are due within 90 minutes of your scheduled start unless the list shows a different deadline.</small>}
             {key === 'challenge' && progress?.state === 'open' && challenge?.focus && <small>{challenge.focus}</small>}
           </div>
           {progress?.state==='complete'&&missionBadge&&<span className="quest-badge-preview"><QuestBadgeMark design={missionBadge.badge}/>{missionBadge.badge.title}</span>}
