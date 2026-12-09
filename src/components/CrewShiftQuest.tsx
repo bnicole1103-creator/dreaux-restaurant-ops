@@ -5,7 +5,7 @@ import {LayoutSection} from './PageLayout'
 import {QuestBadgeMark} from './QuestBadgeDesigner'
 import {safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
 import { useEffect, useState } from 'react'
-import { BookOpen, ClipboardCheck, Flag, Gamepad2, Target, Trophy } from 'lucide-react'
+import { BookOpen, ClipboardCheck, Flag, Gamepad2, ReceiptText, Target, Trash2, Trophy } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { AccessSection, useAppAccess } from './AppAccess'
 import { TaskDialog } from './TaskDialog'
@@ -28,9 +28,27 @@ export const shiftQuestMissions = [
 ] as const
 
 type MissionKey = (typeof shiftQuestMissions)[number]['key']
-type Challenge = { id: string; game_id: GameId; focus?: string }
+type Challenge = { id: string; game_id: GameId; focus?: string; ends_at: string }
 type QuestMission = MissionProgress & {destination?:string}
 type QuestData = Partial<Record<MissionKey, QuestMission>>
+type RequiredForm = {required:boolean;done:boolean}
+type QuestContext = {
+  scheduled:boolean;quiz_required?:boolean;own_posts:string[];own_quizzes:string[];
+  start_work_due?:string|null;tasks_due?:string|null;service_cutoff?:string|null;
+  ended_challenge?:Pick<Challenge,'game_id'|'ends_at'>|null;
+  staff_closeout?:RequiredForm;manager_closeout?:RequiredForm;disposal?:RequiredForm;
+}
+const deadlineClock=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',timeZoneName:'short'})
+const deadlineDay=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'})
+function Deadline({value,day}:{value?:string|null;day:string}){
+  if(!value)return null
+  const date=new Date(value)
+  if(!Number.isFinite(date.getTime()))return null
+  const dateLabel=deadlineDay.format(date)!==day
+    ? new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric'}).format(date)+' '
+    : ''
+  return <small className="shift-mission-deadline">Due <time dateTime={value}>{dateLabel}{deadlineClock.format(date)}</time></small>
+}
 type SalesGoal = {ready:boolean;team_target?:number|null;individual_target?:number|null}
 const unavailable: MissionProgress = { state: 'unavailable', detail: 'Couldn’t check progress' }
 
@@ -45,6 +63,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const access = useAppAccess()
   const [day, setDay] = useState(serviceDay)
   const [eligibility,setEligibility]=useState<'checking'|'scheduled'|'off'|'unavailable'>('checking')
+  const [context,setContext]=useState<QuestContext|null>(null)
   const [data, setData] = useState<QuestData | null>(null)
   const [challenge, setChallenge] = useState<Challenge | null>(null)
   const [displayTarget,setDisplayTarget]=useState<number|null>(null)
@@ -80,6 +99,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
 
   useEffect(() => {
     setData(null)
+    setContext(null)
     setChallenge(null)
     setGame(null)
     setEligibility('checking')
@@ -115,8 +135,9 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       }) : null
 
     async function loadProgress(){
-      const scope=await read<{scheduled:boolean;quiz_required?:boolean;own_posts:string[];own_quizzes:string[]}>('shift_quest_context',{...locationArg,p_day:day})
+      const scope=await read<QuestContext>('shift_quest_context',{...locationArg,p_day:day})
       if(!live)return
+      setContext(scope)
       setEligibility(scope.scheduled?'scheduled':'off')
       if(!scope.scheduled){setData(null);setChallenge(null);setGame(null);await salesGoal;return}
       if (posts) check('preshift', async () => {
@@ -191,7 +212,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       if(live)setData(Object.fromEntries(entries))
     }
     void loadProgress().catch(()=>{
-      if(live){setEligibility('unavailable');setData(null);setChallenge(null);setGame(null)}
+      if(live){setEligibility('unavailable');setContext(null);setData(null);setChallenge(null);setGame(null)}
     }).finally(()=>{
       clearTimeout(timeout)
       if(live)setLoading(false)
@@ -209,6 +230,17 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const scheduled=eligibility==='scheduled'
   const enabled = shiftQuestMissions.filter(mission => scheduled&&allowed[mission.key])
   const displayed=compact?enabled:shiftQuestMissions.filter(mission=>enabled.includes(mission)||(mission.key==='sales'&&(salesTools||salesSetup)))
+  const forms=[
+    {key:'staff-closeout',label:'Submit closeout',path:'/closeout/staff',icon:ReceiptText,form:context?.staff_closeout,allowed:access.can('closeout','staff')},
+    {key:'manager-closeout',label:'Submit manager closeout',path:'/closeout/manager?date='+day,icon:ReceiptText,form:context?.manager_closeout,allowed:teamTarget&&access.can('closeout','manager')},
+    {key:'disposal',label:'Submit disposal form',path:'/inventory?from=shift-challenge',icon:Trash2,form:context?.disposal,allowed:access.can('inventory','disposal')},
+  ].filter(entry=>scheduled&&entry.allowed&&entry.form?.required)
+  const endedChallenge=context?.ended_challenge
+  const endedDeadline=endedChallenge&&allowedGames.split(',').includes(endedChallenge.game_id)?endedChallenge.ends_at:null
+  const deadlines={
+    preshift:context?.start_work_due,quiz:context?.start_work_due,tasks:context?.tasks_due,
+    sales:context?.service_cutoff,challenge:challenge?.ends_at??endedDeadline,
+  }
   const { done, assigned, cleared } = questProgress(enabled.map(mission => data?.[mission.key] ?? unavailable))
   if (scheduled && !enabled.length && !badgeData?.awards.length && !badgeData?.missions.some(mission=>mission.mission_key.startsWith("custom:")) && !access.manager && compact) return null
 
@@ -243,26 +275,33 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       </ul>
       <Link to="/">Open Shift Challenge on Home →</Link>
     </> : null)}
-    {!compact&&displayed.length>0&&<ul className="shift-mission-tiles">
-      {displayed.map(({key,label,icon:Icon,path,action})=>{
+    {!compact&&(displayed.length>0||forms.length>0)&&<ul className="shift-mission-tiles">
+      {displayed.map(({key,label,icon:Icon,path})=>{
         const progress=key==='sales'&&teamTarget?undefined:data?.[key]
         const missionBadge=badgeData?.missions.find(mission=>mission.mission_key===key)
         const tile=<><Icon size={19} aria-hidden="true"/>
           <span><strong>{missionBadge?.label??label}</strong>
           {key==='sales'&&displayTarget!==null&&<small>{salesMoney(displayTarget)} {teamTarget?'team target':'assigned'}</small>}
           {key==='sales'&&teamTarget&&displayTarget===null&&!loading&&<small>Team target unavailable for this day</small>}
-          <small>{key==='sales'&&teamTarget?'Open calculator':progress?.detail??(key==='sales'&&(!scheduled||!sales)?'Open calculator':'Checking…')}</small>
-          {progress?.state==='open'&&(key==='preshift'||key==='quiz')&&<small>Due within 60 minutes of scheduled start</small>}
-          {progress?.state==='open'&&key==='tasks'&&<small>Opening lists default to 90 minutes after scheduled start</small>}
+          <small>{key==='sales'&&teamTarget?'Open calculator':(key==='challenge'&&progress?.state==='unassigned'&&endedDeadline?'Challenge ended':progress?.detail)??(key==='sales'&&(!scheduled||!sales)?'Open calculator':'Checking…')}</small>
+          {(progress?.state==='open'||progress?.state==='complete'||key==='sales'&&displayTarget!==null||key==='challenge'&&!!endedDeadline)&&
+            <Deadline value={deadlines[key]} day={day}/>}
           {key==='challenge'&&challenge?.focus&&<small>{challenge.focus}</small>}
           {progress?.state==='complete'&&<small>✓ Complete{missionBadge&&<> · <QuestBadgeMark design={missionBadge.badge}/> {missionBadge.badge.title}</>}</small>}</span>
         </>
         return <li key={key} data-state={progress?.state}>
-          {key==='challenge'?<button type="button" disabled={!challenge} aria-label={action}
+          {key==='challenge'?<button type="button" disabled={!challenge}
             onClick={()=>challenge&&setGame(challenge.game_id)}>{tile}</button>
           :path?<Link to={progress?.destination??(key==='quiz'?path+'?date='+day:path)}>{tile}</Link>:tile}
         </li>
       })}
+      {forms.map(({key,label,path,icon:Icon,form})=><li key={key} data-state={form?.done?'complete':'open'}>
+        <Link to={path}>
+          <Icon size={19} aria-hidden="true"/>
+          <span><strong>{label}</strong><Deadline value={context?.service_cutoff} day={day}/>
+            <small>{form?.done?'✓ Submitted':'Required for this shift'}</small></span>
+        </Link>
+      </li>)}
     </ul>}
     {scheduled&&!compact&&badgeData?.missions.some(mission=>mission.mission_key.startsWith('custom:'))&&<details>
       <summary>Custom missions</summary>

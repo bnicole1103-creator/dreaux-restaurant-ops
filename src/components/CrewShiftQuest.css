@@ -88,3 +88,7 @@
   border-radius:12px; text-decoration:none; white-space:normal; overflow-wrap:anywhere;
 }
 .shift-mission-tiles small { margin-top:.25rem; }
+
+.shift-mission-tiles .shift-mission-deadline {
+  font-weight: 700;
+}
