@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import {VideoWithCover} from './VideoWithCover'
 import type {VideoHTMLAttributes} from 'react'
 import {supabase} from '../lib/supabase'
 import {VideoWatchClock,watchTime} from '../lib/videoWatchClock'
@@ -46,7 +47,7 @@ export function TrackedVideo({source,path,...props}:VideoHTMLAttributes<HTMLVide
   return()=>{active=false}
  },[open,refresh,source,path])
  const dateTime=(s:string)=>new Date(s).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true})
- return <div className="tracked-video"><video {...props} ref={video}/>
+ return <div className="tracked-video"><VideoWithCover {...props} coverKey={source+':'+path} ref={video}/>
   <small className="video-watch-note">In-app playback time is recorded for management. External video links are not tracked.</small>
   {trackingError&&<p className="video-watch-note" role="status">Playback analytics could not sync. Recorded time may be incomplete.</p>}
   {canReport&&<div className="video-analytics"><button type="button" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>{open?'Hide viewing analytics':'Viewing analytics'}</button>
