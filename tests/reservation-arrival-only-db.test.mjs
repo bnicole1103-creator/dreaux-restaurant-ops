@@ -90,6 +90,7 @@ try {
  await db.query(`SELECT public.crew_mood_save($1,(now() AT TIME ZONE 'America/Chicago')::date,'ready',NULL)`,[location])
  assert.deepEqual((await db.query('SELECT mood,thought FROM crew_moods')).rows,[{mood:'ready',thought:''}])
  await db.exec(readFileSync('supabase/migrations/20261209185000_expand_crew_wall_moods.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/20261209190000_shift_complete_mood.sql','utf8'))
  const picker=readFileSync('src/lib/crewMoods.ts','utf8')
  const moodCodes=[...picker.matchAll(/^  \['([^']+)'/gm)].map(match=>match[1])
  assert.equal(new Set(moodCodes).size,moodCodes.length)

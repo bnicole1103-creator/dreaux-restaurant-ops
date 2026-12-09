@@ -1,5 +1,5 @@
 export const moods = [
-  ['ready', '✨', 'Ready to go'],
+  ['ready', '✨', 'Ready to work'],
   ['happy', '😊', 'Feeling good'],
   ['focused', '🎯', 'Focused'],
   ['tired', '😴', 'Low battery'],
@@ -22,4 +22,5 @@ export const moods = [
   ['overwhelmed', '🫠', 'Feeling overwhelmed'],
   ['need-a-minute', '⏸️', 'Need a minute'],
   ['off-day', '🫥', 'Having an off day'],
+  ['shift-complete', '🏁', 'Shift complete, ready to roll out'],
 ] as const
