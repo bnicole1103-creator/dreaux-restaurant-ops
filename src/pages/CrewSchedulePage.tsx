@@ -38,7 +38,7 @@ function WeekSchedule({location,date,refresh,disabled,onDate}:{location:string;d
  const days=weekDays(date),start=days[0],end=days[6]
  const [week,setWeek]=useState<Record<string,{crew:Crew[];synced:boolean;error:string|null}>>({}),[loading,setLoading]=useState(true)
  useEffect(()=>{let active=true;setLoading(true);void Promise.all(days.map(async day=>{try{const room=await rpc<RoomData>('crew_room_load',{p_location_id:location,p_date:day,p_before:0});return [day,{crew:room.crew,synced:!!room.synced_at,error:room.schedule_error}] as const}catch(e){return [day,{crew:[],synced:false,error:message(e)}] as const}})).then(rows=>{if(active){setWeek(Object.fromEntries(rows));setLoading(false)}});return()=>{active=false}},[location,start,refresh])
- return <section data-design-block="schedule.week" data-layout-item="true" data-layout-label="Weekly schedule" className="crew-week" aria-label="Weekly staff schedule"><div className="crew-week-heading"><div><p className="eyebrow">Weekly schedule</p><h2>{dateLabel(start,true)} – {dateLabel(end,true)}</h2></div><div className="crew-week-nav"><button type="button" aria-label="Previous week" disabled={disabled||addDays(start,-7)<addDays(calendarToday(),-366)} onClick={()=>onDate(addDays(date,-7))}>←</button><button type="button" aria-label="Next week" disabled={disabled||addDays(end,7)>addDays(calendarToday(),366)} onClick={()=>onDate(addDays(date,7))}>→</button></div></div><p className="crew-meta">All shifts shown in Central time. Choose a day to see its crew thoughts.{loading?' Updating the week…':''}</p><div className="crew-week-preview" aria-label="Weekly schedule preview">{days.map(day=>{
+ return <section data-design-block="schedule.week" data-layout-item="true" data-layout-label="Weekly schedule" className="crew-week" aria-label="Weekly staff schedule"><div className="crew-week-heading"><div><p className="eyebrow">Weekly schedule</p><h2>{dateLabel(start,true)} – {dateLabel(end,true)}</h2></div><div className="crew-week-nav"><button type="button" aria-label="Previous week" disabled={disabled||addDays(start,-7)<addDays(calendarToday(),-366)} onClick={()=>onDate(addDays(date,-7))}>←</button><button type="button" aria-label="Next week" disabled={disabled||addDays(end,7)>addDays(calendarToday(),366)} onClick={()=>onDate(addDays(date,7))}>→</button></div></div><p className="crew-meta">All shifts shown in Central time. Choose a day to open its Mood Wall.{loading?' Updating the week…':''}</p><div className="crew-week-preview" aria-label="Weekly schedule preview">{days.map(day=>{
  const entry=week[day]
  const shifts=entry?.crew??[]
  const describe=(shift:Crew,full=false)=><li key={shift.id} className="crew-week-preview-shift">
@@ -113,8 +113,8 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
  <div className="crew-coverage-launch"><button type="button" disabled={busy} onClick={()=>{if(coverageOpen&&scheduleDirty&&!window.confirm('Discard unsaved schedule edits?'))return;setCoverageOpen(v=>!v)}}>{coverageOpen?'Hide schedule hours':'Confirm schedule hours / manage coverage'}</button><span className="crew-meta">Edit the day or request approved coverage.</span></div>
  {coverageOpen&&<CrewScheduleTools location={location} date={date} disabled={busy} onChanged={()=>{void load();setWeekRefresh(v=>v+1)}} onDirty={setScheduleDirty} onBusy={setScheduleBusy}/>}
  </>}
- {data&&(data.can_crew||data.can_chat)&&<section data-design-block="schedule.crew.chat" data-layout-item="true" data-layout-label="Crew thoughts" className="crew-wall crew-thought-wall" id="crew-chat" aria-label="Crew thoughts">
-  <div className="crew-heading"><h2>Crew thoughts <span className="crew-room-count">{people.length} in the crew</span></h2>
+ {data&&(data.can_crew||data.can_chat)&&<section data-design-block="schedule.crew.chat" data-layout-item="true" data-layout-label="Mood Wall" className="crew-wall crew-thought-wall" id="crew-chat" aria-label="Mood Wall">
+  <div className="crew-heading"><h2>Mood Wall <span className="crew-room-count">{people.length} in the crew</span></h2>
    {data.can_crew&&<button type="button" disabled={syncing||busy} onClick={()=>void sync()}>{syncing?'Refreshing…':'Refresh 7shifts'}</button>}
   </div>
   {(syncError||data.schedule_error)&&<p role="alert">{syncError||data.schedule_error}</p>}
@@ -123,7 +123,7 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
    canShare={data.chat_name_ready!==false&&!busy} onShare={()=>navigate('/#crew-feed',{state:{shareShiftQuest:true}})}/></details>}
   <Link to="/my-badges">My Badges</Link>
   {data.can_chat&&<CrewBadgeWall key={location+date} location={location} date={date} revision={badgeRefresh}/>}
-  <div className="crew-list" aria-label="Crew thought bubbles">{people.map(person=>{
+  <div className="crew-list" aria-label="Mood Wall thought bubbles">{people.map(person=>{
    const badge=moods.find(m=>m[0]===person.mood)
    const shifts=data.crew.filter(s=>person.user_id?s.user_id===person.user_id:(s.employee_key??s.id)===(person.employee_key??person.id))
    const mine=person.user_id===data.me

@@ -1,13 +1,18 @@
 import {MenuPlanScripts} from './MenuPlanScripts'
 import {useState} from 'react'
-import {menuServices,pricedMenuChoices,type SalesMenuItem,type MenuService} from '../lib/menuCatalog'
+import {menuServices,pricedMenuChoices,suggestMenuSalesPlan,type SalesMenuItem,type MenuService} from '../lib/menuCatalog'
 import {salesMoney} from '../lib/salesTargets'
 type Row={id:number;key:string;quantity:string}
-export function MenuSalesPlanner({items,service:initialService,remaining}:{items:SalesMenuItem[];service:MenuService;remaining:number}){
+export function MenuSalesPlanner({items,service:initialService,remaining,autoPlan=false}:{items:SalesMenuItem[];service:MenuService;remaining:number;autoPlan?:boolean}){
  const [service,setService]=useState(initialService),[rows,setRows]=useState<Row[]>([]),[next,setNext]=useState(1)
  const choices=pricedMenuChoices(items,service),remainingCents=Math.max(0,Math.round(remaining*100))
  const selected=rows.map(row=>{const item=choices.find(c=>c.key===row.key),quantity=Number(row.quantity),valid=!!item&&row.quantity.trim()!==''&&Number.isSafeInteger(quantity)&&quantity>=item.price.minimum&&quantity<=10000;return {row,item,quantity,valid,cents:valid?quantity*item!.price.cents!:0}})
  const total=selected.reduce((sum,r)=>sum+r.cents,0),valid=selected.every(r=>r.valid),covered=Math.min(total,remainingCents),left=Math.max(0,remainingCents-total),extra=Math.max(0,total-remainingCents)
+ const generated=autoPlan?suggestMenuSalesPlan(remaining,choices):[]
+ const generate=()=>{
+  setRows(generated.map(({item,quantity},index)=>({id:next+index,key:item.key,quantity:String(quantity)})))
+  setNext(value=>value+generated.length)
+ }
  const suggested=choices.find(c=>/cheesecake/i.test(c.name))??choices.find(c=>/dessert/i.test(c.category))??choices[0]
  const suggestedCount=suggested?Math.max(5,suggested.price.minimum):0
  const add=(key=choices[0]?.key??'',quantity=String(choices[0]?.price.minimum??1))=>{setRows(old=>[...old,{id:next,key,quantity}]);setNext(v=>v+1)}
@@ -15,6 +20,7 @@ export function MenuSalesPlanner({items,service:initialService,remaining}:{items
  return <div className="profile-menu-examples profile-menu-quick" aria-label="Extra sales planner">
  <label>Price menu<select aria-label="Use prices from" value={service} onChange={e=>{setService(e.target.value as MenuService);setRows([])}}>{Object.entries(menuServices).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
  {!choices.length?<p>No priced, available items in this menu.</p>:<>
+ {autoPlan&&<button type="button" disabled={!generated.length} onClick={generate}>{rows.length?'Replace with suggested sales plan':'Generate sales plan'}</button>}
  {rows.length>0&&<div className="profile-plan-total" aria-live="polite">{valid?<><div><span>Planned sales</span><strong>{salesMoney(total/100)}</strong></div><div><span>Left after plan</span><strong>{salesMoney(left/100)}</strong></div><p>Covers {salesMoney(covered/100)}{remainingCents>0?' · '+(covered/remainingCents*100).toFixed(1)+'% of remaining goal':''}{extra>0?' · '+salesMoney(extra/100)+' above goal':''}</p></>:<p>Complete each quantity to calculate your plan.</p>}</div>}
  {suggested&&<button className="profile-plan-suggestion" type="button" onClick={()=>add(suggested.key,String(suggestedCount))}>Quick add: {suggestedCount} {suggested.name} · +{salesMoney(suggestedCount*suggested.price.cents!/100)}</button>}
  {selected.map(({row,item,quantity,valid,cents})=><div className="profile-plan-row" key={row.id}>

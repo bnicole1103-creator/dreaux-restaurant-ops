@@ -1,8 +1,10 @@
 import {useMissionRefresh} from './useMissionRefresh'
 import {missionBadgeStudio,type MissionBadgeData} from '../lib/missionBadges'
-import {QuestBadgeMark} from './QuestBadgeDesigner'
+import {HomeDailyChallenge} from './HomeDailyChallenge'
+import {HomeSalesQuick} from './HomeSalesQuick'
+import {QuestBadgeMark, QuestBadgeDesigner} from './QuestBadgeDesigner'
 import {safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { BookOpen, ClipboardCheck, Flag, Gamepad2, Target, Trophy } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useAppAccess } from './AppAccess'
@@ -26,7 +28,8 @@ export const shiftQuestMissions = [
 
 type MissionKey = (typeof shiftQuestMissions)[number]['key']
 type Challenge = { id: string; game_id: GameId; focus?: string }
-type QuestData = Partial<Record<MissionKey, MissionProgress>>
+type QuestMission = MissionProgress & {destination?:string}
+type QuestData = Partial<Record<MissionKey, QuestMission>>
 const unavailable: MissionProgress = { state: 'unavailable', detail: 'Couldn’t check progress' }
 
 export function CrewShiftQuest({ location, user, canShare, onShare, badge, compact = false }: {
@@ -42,6 +45,10 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const [eligibility,setEligibility]=useState<'checking'|'scheduled'|'off'|'unavailable'>('checking')
   const [data, setData] = useState<QuestData | null>(null)
   const [challenge, setChallenge] = useState<Challenge | null>(null)
+  const [tool,setTool]=useState<'badge'|'challenge'|null>(null)
+  const [assignedTarget,setAssignedTarget]=useState<number|null>(null)
+  const [salesOpen,setSalesOpen]=useState(false)
+  const [salesMounted,setSalesMounted]=useState(false)
   const [game, setGame] = useState<GameId | null>(null)
   const [manualRefresh, setRefresh] = useState(0)
   const refresh = manualRefresh + useMissionRefresh(location,day)
@@ -49,7 +56,8 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const posts = access.can('posts', 'feed') && access.can('home','posts')
   const quizzes = access.can('quizzes', 'published') && access.can('home','quiz')
   const tasks = access.can('tasks', 'mine') && access.can('home','tasks')
-  const sales = access.can('home', 'targets') && access.can('closeout', 'staff')
+  const salesTools = access.can('home', 'targets')
+  const sales = salesTools && access.can('closeout', 'staff')
   const allowedGames = gameCatalog.filter(g => g[3] === 'floor'
     ? access.can('floor', 'sections')
     : access.can('training', g[3])).map(g => g[0]).join(',')
@@ -74,6 +82,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
     setChallenge(null)
     setGame(null)
     setEligibility('checking')
+    setAssignedTarget(null)
   }, [location, user, day])
 
   useEffect(() => {
@@ -89,16 +98,24 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       if (error) throw error
       return data as T
     }
-    const jobs: Promise<[MissionKey, MissionProgress]>[] = []
-    function check(key: MissionKey, load: () => Promise<MissionProgress>) {
+    const jobs: Promise<[MissionKey, QuestMission]>[] = []
+    function check(key: MissionKey, load: () => Promise<QuestMission>) {
       jobs.push(load().then(value => [key, value], () => [key, unavailable]))
     }
+
+    const salesGoal = salesTools&&!compact ? read<{ready:boolean;individual_target?:number|null}>('my_home_sales_targets', dateArg)
+      .then(goal=>{
+        const amount=Number(goal.individual_target)
+        const target=goal.ready&&Number.isFinite(amount)&&amount>0?amount:null
+        if(live)setAssignedTarget(target)
+        return {target,failed:false}
+      }).catch(()=>({target:null,failed:true})) : null
 
     async function loadProgress(){
       const scope=await read<{scheduled:boolean;quiz_required?:boolean;own_posts:string[];own_quizzes:string[]}>('shift_quest_context',{...locationArg,p_day:day})
       if(!live)return
       setEligibility(scope.scheduled?'scheduled':'off')
-      if(!scope.scheduled){setData(null);setChallenge(null);setGame(null);return}
+      if(!scope.scheduled){setData(null);setChallenge(null);setGame(null);await salesGoal;return}
       if (posts) check('preshift', async () => {
         const result = await loadHomeFeed(location, refresh)
         if (result.error) throw result.error
@@ -109,17 +126,21 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
         const views = await Promise.all(today.map(post => read<{
           required: boolean; applies_to_me?: boolean; credited_ms?: number; visible_ms?: number
         }>('preshift_minute_status', { ...locationArg, p_post_id: post.id })))
-        const complete = views.filter(view => (view.required && view.applies_to_me !== false
+        const counted = views.map(view => (view.required && view.applies_to_me !== false
           ? view.credited_ms ?? view.visible_ms ?? 0 : view.visible_ms ?? 0) >= 60000)
-        return missionProgress(complete.length, today.length, scope.own_posts.length?'You wrote today’s pre-shift':'No pre-shift posted', 'posts viewed for one minute')
+        const next=today[counted.findIndex(value=>!value)]??today[0]??feed.find(post=>post.shift_date===day)
+        return {...missionProgress(counted.filter(Boolean).length, today.length, scope.own_posts.length?'You wrote today’s pre-shift':'No pre-shift posted', 'posts viewed for one minute'),
+          destination:next?'/preshift/feed?post='+encodeURIComponent(next.id):undefined}
       })
 
       if (quizzes) check('quiz', async () => {
         if (scope.quiz_required === false) return {state:'unassigned',detail:'Quiz not required for your shift'}
         const result = await read<{quizzes: {quiz:{id:string};result:unknown;scheduled?:boolean}[]}>('quiz_staff_day_v2', dateArg)
         const assigned=result.quizzes.filter(row=>!row.scheduled&&!scope.own_quizzes.includes(row.quiz.id))
-        return missionProgress(assigned.filter(row => row.result != null).length, assigned.length,
-          scope.own_quizzes.length?'You wrote today’s quiz':'No quiz published', 'quizzes submitted')
+        const next=assigned.find(row=>row.result==null)??assigned[0]
+        return {...missionProgress(assigned.filter(row => row.result != null).length, assigned.length,
+          scope.own_quizzes.length?'You wrote today’s quiz':'No quiz published', 'quizzes submitted'),
+          destination:'/quizzes?date='+day+(next?'&quiz='+encodeURIComponent(next.quiz.id):'')}
       })
 
       if (tasks) check('tasks', async () => taskMission(await read('staff_tasks_day', {
@@ -127,19 +148,22 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       })))
 
       if (sales) check('sales', async () => {
-        const goal = await read<{ready: boolean; individual_target?: number | null}>('my_home_sales_targets', dateArg)
-        const target = Number(goal.individual_target)
-        if (!goal.ready || !Number.isFinite(target) || target <= 0) {
+        const goal = salesGoal?await salesGoal:await read<{ready:boolean;individual_target?:number|null}>('my_home_sales_targets', dateArg)
+          .then(value=>({target:value.ready?Number(value.individual_target):null,failed:false}))
+        if(goal.failed)return unavailable
+        const target=goal.target
+        if (target===null || !Number.isFinite(target) || target<=0) {
           return { state: 'unassigned', detail: 'No personal target assigned' }
         }
         const profile = await read<{closeouts: {sales: number | null}[]}>('team_employee_profile', {
           ...locationArg, p_user_id: user, p_start: day, p_end: day,
-        })
+        }).catch(()=>null)
+        if(!profile)return unavailable
         const recorded = profile.closeouts.reduce((sum, row) => sum + Math.round(Number(row.sales ?? 0) * 100), 0)
         const hit = recorded >= Math.round(target * 100)
         return { state: hit ? 'complete' : 'open', detail: profile.closeouts.length
-          ? `${salesMoney(recorded / 100)} / ${salesMoney(target)} from submitted closeouts`
-          : `Goal ${salesMoney(target)} · awaiting closeout` }
+          ? `${salesMoney(recorded / 100)} submitted net sales`
+          : 'Awaiting closeout' }
       })
 
       if (allowedGames) check('challenge', async () => {
@@ -160,7 +184,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
           : { state: 'unassigned', detail: 'No active challenge' }
       })
 
-      const entries=await Promise.all(jobs)
+      const [entries]=await Promise.all([Promise.all(jobs),salesGoal])
       if(live)setData(Object.fromEntries(entries))
     }
     void loadProgress().catch(()=>{
@@ -170,7 +194,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       if(live)setLoading(false)
     })
     return () => { live = false; clearTimeout(timeout); controller.abort() }
-  }, [location, user, day, refresh, posts, quizzes, tasks, sales, allowedGames])
+  }, [location, user, day, refresh, posts, quizzes, tasks, sales, salesTools, compact, allowedGames])
 
   const [badgeData,setBadgeData]=useState<MissionBadgeData|null>(null)
   useEffect(()=>{
@@ -181,15 +205,20 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const awardKeys=new Set(badgeData?.awards.map(award=>award.mission_key))
   const scheduled=eligibility==='scheduled'
   const enabled = shiftQuestMissions.filter(mission => scheduled&&allowed[mission.key])
+  const displayed=compact?enabled:shiftQuestMissions.filter(mission=>enabled.includes(mission)||(mission.key==='sales'&&salesTools))
   const { done, assigned, cleared } = questProgress(enabled.map(mission => data?.[mission.key] ?? unavailable))
-  if (scheduled && !enabled.length && !badgeData?.awards.length && !badgeData?.missions.some(mission=>mission.mission_key.startsWith("custom:")) && !access.manager) return null
+  if (scheduled && !enabled.length && !badgeData?.awards.length && !badgeData?.missions.some(mission=>mission.mission_key.startsWith("custom:")) && !access.manager && compact) return null
 
   return <section className={compact?"crew-quest crew-quest-compact":"crew-quest"} aria-label={compact?"My challenge progress":"Shift Challenge"} data-cleared={cleared}>
     <header>
       <div><h3>{compact?'My challenge progress':'Shift Challenge'}</h3><small>{serviceDateLabel(day)}</small></div>
       <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh progress</button>
     </header>
-    {access.manager&&!compact&&<Link to="/settings/mission-badges">Manage mission badges →</Link>}
+    {!compact&&<div className="shift-challenge-actions">
+      <button type="button" onClick={()=>setTool('badge')}>Design my badge</button>
+      {access.manager&&<><button type="button" onClick={()=>setTool('challenge')}>Manage daily challenge</button>
+        <Link to="/settings/mission-badges">Manage mission badges</Link></>}
+    </div>}
     <div className="crew-quest-progress">
       {cleared?<QuestBadgeMark design={badge}/>:<Trophy aria-hidden="true" size={22}/>}
       <strong>{eligibility==='off'?'No shift scheduled today':eligibility==='unavailable'?'Couldn’t verify your schedule':eligibility==='checking'?'Checking your schedule…':cleared ? safeQuestBadge(badge).title : !data ? 'Checking your missions…'
@@ -211,27 +240,38 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
         })}
       </ul>
       <Link to="/">Open Shift Challenge on Home →</Link>
-    </> : <ul>
-      {enabled.map(({ key, label, icon: Icon, path, action }) => {
-        const progress = data?.[key]
+    </> : null)}
+    {!compact&&displayed.length>0&&<ul className="shift-mission-tiles">
+      {displayed.map(({key,label,icon:Icon,path,action})=>{
+        const progress=data?.[key]
         const missionBadge=badgeData?.missions.find(mission=>mission.mission_key===key)
-        return <li key={key} data-state={progress?.state}>
-          <Icon size={19} aria-hidden="true"/>
-          <div>
-            <strong>{missionBadge?.label??label}</strong>
-            <small>{progress?.detail ?? 'Checking…'}</small>
-            {progress?.state==='open'&&(key==='preshift'||key==='quiz')&&<small>Due within 60 minutes of your scheduled start.</small>}
-            {progress?.state==='open'&&key==='tasks'&&<small>Opening lists are due within 90 minutes of your scheduled start unless the list shows a different deadline.</small>}
-            {key === 'challenge' && progress?.state === 'open' && challenge?.focus && <small>{challenge.focus}</small>}
-          </div>
-          {progress?.state==='complete'&&missionBadge&&<span className="quest-badge-preview"><QuestBadgeMark design={missionBadge.badge}/>{missionBadge.badge.title}</span>}
-          {progress?.state === 'complete' && <span className="crew-quest-check">✓ Done</span>}
-          {path && (key==='sales'||progress?.state === 'open') && <Link to={path}>{action}</Link>}
-          {key === 'challenge' && challenge && progress?.state === 'open' &&
-            <button type="button" onClick={() => setGame(challenge.game_id)}>{action}</button>}
+        const tile=<><Icon size={19} aria-hidden="true"/>
+          <span><strong>{missionBadge?.label??label}</strong>
+          {key==='sales'&&assignedTarget!==null&&<small>{salesMoney(assignedTarget)} assigned</small>}
+          <small>{progress?.detail??(key==='sales'&&!scheduled?'Open sales calculator':'Checking…')}</small>
+          {progress?.state==='open'&&(key==='preshift'||key==='quiz')&&<small>Due within 60 minutes of scheduled start</small>}
+          {progress?.state==='open'&&key==='tasks'&&<small>Opening lists default to 90 minutes after scheduled start</small>}
+          {key==='challenge'&&challenge?.focus&&<small>{challenge.focus}</small>}
+          {progress?.state==='complete'&&<small>✓ Complete{missionBadge&&<> · <QuestBadgeMark design={missionBadge.badge}/> {missionBadge.badge.title}</>}</small>}</span>
+        </>
+        return <Fragment key={key}><li data-state={progress?.state}>
+          {key==='sales'?<button type="button" aria-expanded={salesOpen} aria-controls="shift-sales-tools"
+            onClick={()=>{setSalesOpen(value=>!value);setSalesMounted(true)}}>{tile}</button>
+          :key==='challenge'?<button type="button" disabled={!challenge} aria-label={action}
+            onClick={()=>challenge&&setGame(challenge.game_id)}>{tile}</button>
+          :path?<Link to={progress?.destination??(key==='quiz'?path+'?date='+day:path)}>{tile}</Link>:tile}
         </li>
+        {key==='sales'&&salesMounted&&<li id="shift-sales-tools" hidden={!salesOpen}>
+          <HomeSalesQuick key={location+day} location={location}/>
+        </li>}</Fragment>
       })}
-    </ul>)}
+    </ul>}
+    {tool==='badge'&&<TaskDialog title="Design my Shift Challenge badge" onClose={()=>setTool(null)}>
+      <QuestBadgeDesigner location={location} current={badge} embedded/>
+    </TaskDialog>}
+    {tool==='challenge'&&access.manager&&<TaskDialog title="Manage Daily Challenge" onClose={()=>{setTool(null);setRefresh(value=>value+1)}}>
+      <HomeDailyChallenge locationId={location} manageOnly/>
+    </TaskDialog>}
     {scheduled&&!compact&&badgeData?.missions.some(mission=>mission.mission_key.startsWith('custom:'))&&<details>
       <summary>Custom missions</summary>
       <ul>{badgeData.missions.filter(mission=>mission.mission_key.startsWith('custom:')).map(mission=><li key={mission.mission_key}>

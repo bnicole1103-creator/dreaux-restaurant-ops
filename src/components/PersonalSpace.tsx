@@ -1,12 +1,10 @@
+import {HeaderChatPreview} from './HeaderChatPreview'
 import {ProfileBadgePreview} from './ProfileBadges'
 import {GenmojiInput} from './GenmojiInput'
 import {isGenmoji} from '../lib/personalSpace'
-import {HomeSalesQuick} from './HomeSalesQuick'
-import {HomeDailyChallenge} from './HomeDailyChallenge'
 import {LayoutSection} from './PageLayout'
-import {QuestBadgeDesigner} from './QuestBadgeDesigner'
 import {CrewShiftQuest} from './CrewShiftQuest'
-import {Link,useNavigate} from 'react-router-dom'
+import {useNavigate} from 'react-router-dom'
 import {useAppAccess} from './AppAccess'
 import {serviceDay} from '../lib/serviceDay'
 import {DesignSection} from './DesignSection'
@@ -44,13 +42,10 @@ export function PersonalHome({location,children,brand,quickActions,feed}:{locati
  const [data,setData]=useState<Space|null>(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0),[targetSetupOpened,setTargetSetupOpened]=useState(false)
  useEffect(()=>{let live=true;setError('');if(location)void call('personal_space_load',{p_location_id:location}).then(d=>{if(live)setData(d)}).catch(e=>{if(live)setError(String(e.message??e))});return()=>{live=false}},[location,refresh])
  useEffect(()=>{const update=()=>setRefresh(v=>v+1);window.addEventListener('personal-space-saved',update);return()=>window.removeEventListener('personal-space-saved',update)},[])
- return <div className="personal-home page staff-home" data-design-block="home.layout" data-layout-group="home.layout" data-layout-label="Home sections" style={data?personalSpaceStyle(data.config):undefined}>{quickActions&&<div className="home-actions-flow">{quickActions}</div>}{location&&<DesignSection as="header" className="personal-home-header" data-design-block="home.profile" data-layout-item="true" data-layout-label="My profile">{!quickActions&&<div className="personal-home-masthead"><div className="personal-profile-brand"><PageWord id="home.profile.brand">{brand||"JusTini’s New Orleans"}</PageWord></div></div>}<PersonalDecor config={data?.config}/><div className="personal-profile-top" data-design-block="home.profile.top" data-layout-group="home.profile.top" data-layout-label="Profile and sales targets"><div className="personal-identity" data-design-block="home.profile.identity" data-layout-item="true" data-layout-label="Profile identity">{data?.photo?<img src={data.photo} alt=""/>:<span className="personal-initial" aria-hidden="true">{data?.name?.charAt(0)||'✦'}</span>}<div><p><PageWord id="home.profile.label">My profile</PageWord></p><h1>{data?.name||'My Home'}</h1><ProfileBadgePreview location={location}/></div></div>{(access.can('schedule','chat')||access.can('home','posts')&&access.can('posts','feed'))&&
- <Link data-design-block="crew.chat.preview" data-layout-item="true" data-layout-label="Crew Wall" to="/#crew-feed">Crew Wall</Link>}</div>{error&&<p role="alert">Personal theme unavailable: {error}</p>}<PersonalSpaceEditor location={location}/></DesignSection>}{feed}{location&&data?.user_id&&<div className="home-shift-quest" data-editor-ignore="true"><CrewShiftQuest
+ return <div className="personal-home page staff-home" data-design-block="home.layout" data-layout-group="home.layout" data-layout-label="Home sections" style={data?personalSpaceStyle(data.config):undefined}>{quickActions&&<div className="home-actions-flow">{quickActions}</div>}{location&&<DesignSection as="header" className="personal-home-header" data-design-block="home.profile" data-layout-item="true" data-layout-label="My profile">{!quickActions&&<div className="personal-home-masthead"><div className="personal-profile-brand"><PageWord id="home.profile.brand">{brand||"JusTini’s New Orleans"}</PageWord></div></div>}<PersonalDecor config={data?.config}/><div className="personal-profile-top" data-design-block="home.profile.top" data-layout-group="home.profile.top" data-layout-label="Profile and sales targets"><div className="personal-identity" data-design-block="home.profile.identity" data-layout-item="true" data-layout-label="Profile identity">{data?.photo?<img src={data.photo} alt=""/>:<span className="personal-initial" aria-hidden="true">{data?.name?.charAt(0)||'✦'}</span>}<div><p><PageWord id="home.profile.label">My profile</PageWord></p><h1>{data?.name||'My Home'}</h1><ProfileBadgePreview location={location}/></div></div><AccessSection page="schedule" section="chat"><HeaderChatPreview enabled={true}/></AccessSection></div>{error&&<p role="alert">Personal theme unavailable: {error}</p>}<PersonalSpaceEditor location={location}/></DesignSection>}{feed}{location&&data?.user_id&&<div className="home-shift-quest" data-editor-ignore="true"><CrewShiftQuest
   key={location+data.user_id} location={location} user={data.user_id} canShare={access.can('schedule','chat')}
-  badge={data.config?.questBadge} onShare={()=>navigate('/#crew-feed',{state:{shareShiftQuest:true}})}/>
- <QuestBadgeDesigner key={location+data.user_id} location={location} current={data.config?.questBadge}/></div>}
- {location&&<HomeSalesQuick location={location}/>}
+  badge={data.config?.questBadge} onShare={()=>navigate('/#crew-feed',{state:{shareShiftQuest:true}})}/></div>}
  {location&&access.manager&&access.can('settings','sales')&&<details onToggle={event=>{if(event.currentTarget.open)setTargetSetupOpened(true)}}><summary>Adjust team and employee sales targets</summary>
   {targetSetupOpened&&<Suspense fallback={<p role="status">Loading sales target setup…</p>}><SalesTargetSetup key={location+serviceDay()} initialDate={serviceDay()} locationId={location} /></Suspense>}
- </details>}{location&&access.manager&&<details className="home-challenge-management"><summary>Manage Daily Challenge</summary><HomeDailyChallenge locationId={location} manageOnly/></details>}{location&&<AccessSection page="home" section="schedule"><LayoutSection id="home.nextShift" label="My next shift"><ProfileNextShift location={location}/></LayoutSection></AccessSection>}{children}</div>
+ </details>}{location&&<AccessSection page="home" section="schedule"><LayoutSection id="home.nextShift" label="My next shift"><ProfileNextShift location={location}/></LayoutSection></AccessSection>}{children}</div>
 }

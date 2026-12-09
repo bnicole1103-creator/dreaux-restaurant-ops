@@ -26,7 +26,7 @@ type CrewRoom = {can_chat:boolean; chat_name_ready?:boolean; messages:CrewMessag
 type TeamPost = {id:string; title:string; author:string; body:string; shift_date:string; created_at:string; version:number; pinned:boolean; media?:MediaAsset[];
  presentation?:{title?:PostColor;text?:PostColor;accent?:PostColor;titleFont?:FontName;textFont?:FontName;design?:CalendarLook}}
 
-function useLiveSource<T>(enabled:boolean, rpc:string, location:string, day?:string, before?:string|null) {
+function useLiveSource<T>(enabled:boolean, rpc:string, location:string, day?:string, before?:string|null, archived=false) {
  const [data,setData]=useState<T>()
  const [error,setError]=useState('')
  const [revision,refresh]=useState(0)
@@ -57,7 +57,7 @@ function useLiveSource<T>(enabled:boolean, rpc:string, location:string, day?:str
   const trigger=()=>void load()
   const retry=()=>{if(live)trigger()}
   void load()
-  const timer=setInterval(trigger,day?8000:15000)
+  const timer=archived?undefined:setInterval(trigger,day?8000:15000)
   window.addEventListener('focus',trigger)
   document.addEventListener('visibilitychange',trigger)
   window.addEventListener(day?'crew-chat-updated':'team-posts-updated',retry)
@@ -69,7 +69,7 @@ function useLiveSource<T>(enabled:boolean, rpc:string, location:string, day?:str
    document.removeEventListener('visibilitychange',trigger)
    window.removeEventListener(day?'crew-chat-updated':'team-posts-updated',retry)
   }
- },[enabled,rpc,location,day,before,revision])
+ },[enabled,rpc,location,day,before,revision,archived])
  return {data,error,refresh:()=>refresh(value=>value+1)}
 }
 
@@ -98,8 +98,9 @@ export function HomeCrewFeed({location}:{location:string}){
  const params=new URLSearchParams(route.search)
  const today=serviceDay()
  const requested=params.get('chat-date')
- const date=requested&&validDay(requested)&&requested>=addDays(today,-366)&&requested<=addDays(today,366)?requested:today
- return <LiveFeed key={location+date} location={location} date={date}
+ const filterDate=requested&&validDay(requested)&&requested>=addDays(today,-366)&&requested<=addDays(today,366)?requested:null
+ const date=filterDate??today
+ return <LiveFeed key={location+date} location={location} date={date} includeYesterday={!filterDate}
   chatAllowed={access.can('schedule','chat')} postsAllowed={access.can('home','posts')&&access.can('posts','feed')}
   changeDate={next=>{
    if(next===today)params.delete('chat-date');else params.set('chat-date',next)
@@ -107,8 +108,8 @@ export function HomeCrewFeed({location}:{location:string}){
   }}/>
 }
 
-function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate}:{
- location:string;date:string;chatAllowed:boolean;postsAllowed:boolean;changeDate:(date:string)=>void
+function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate,includeYesterday}:{
+ location:string;date:string;includeYesterday:boolean;chatAllowed:boolean;postsAllowed:boolean;changeDate:(date:string)=>void
 }){
  const route=useLocation(),navigate=useNavigate()
  const [before,setBefore]=useState<string|null>(null)
@@ -122,13 +123,16 @@ function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate}:{
  const [questDraft,setQuestDraft]=useState<{message:string}|null>(null)
  const lock=useRef(false)
  const chat=useLiveSource<CrewRoom>(chatAllowed,'crew_room_load',location,date,before)
+ const yesterday=useLiveSource<CrewRoom>(chatAllowed&&includeYesterday,'crew_room_load',location,addDays(date,-1),null,true)
  const posts=useLiveSource<{posts:TeamPost[]}>(postsAllowed,'preshift_feed',location)
  const room=chatAllowed?chat.data:undefined
  const messages=room?.can_chat?room.messages:[]
- const visiblePosts=postsAllowed?posts.data?.posts??[]:[]
+ const prior=chatAllowed&&includeYesterday&&!before&&yesterday.data?.can_chat?yesterday.data.messages:[]
+ const combined=[...messages,...prior]
+ const visiblePosts=postsAllowed?(posts.data?.posts??[]).filter(post=>includeYesterday||post.shift_date===date):[]
  const entries=[
-  ...messages.map(message=>({kind:'chat' as const,at:message.created_at,id:message.id,pinned:false,message})),
-  ...visiblePosts.map(post=>({kind:'post' as const,at:post.created_at,id:post.id,pinned:post.pinned,post})),
+  ...combined.map(message=>({kind:'chat' as const,at:message.created_at,id:message.id,pinned:false,message})),
+  ...visiblePosts.map(post=>({kind:'post' as const,at:post.created_at,id:post.id,pinned:post.pinned&&post.shift_date>=addDays(date,-1),post})),
  ].sort((a,b)=>Number(b.pinned)-Number(a.pinned)||Date.parse(b.at)-Date.parse(a.at)||b.id.localeCompare(a.id))
 
  useEffect(()=>{
@@ -162,17 +166,20 @@ function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate}:{
   <header>
    <h2 id="crew-feed-title">Crew Wall</h2>
    <div className="home-live-feed-controls">
-    {chatAllowed&&<Link to={'/schedule?date='+date+'#crew-chat'}>Crew thoughts</Link>}
+    {chatAllowed&&<Link to={'/schedule?date='+date+'#crew-chat'}>Mood Wall</Link>}
     {postsAllowed&&<Link to="/preshift/feed">All posts</Link>}
    </div>
   </header>
   {room?.can_chat&&<>
    <div className="home-live-feed-controls">
-    <label>Chat date <input type="date" value={date} min={addDays(serviceDay(),-366)} max={addDays(serviceDay(),366)}
+    <label>{includeYesterday?'Chat date (today + yesterday)':'Chat date'} <input type="date" value={date} min={addDays(serviceDay(),-366)} max={addDays(serviceDay(),366)}
      disabled={busy} onChange={event=>{
       const next=event.target.value
       if(validDay(next)&&event.target.validity.valid&&(!dirty||window.confirm('Discard your unsent message and switch days?')))changeDate(next)
      }}/></label>
+    <button type="button" disabled={busy} onClick={()=>{
+     if(!dirty||window.confirm('Discard your unsent message and switch days?'))changeDate(date===serviceDay()?addDays(date,-1):serviceDay())
+    }}>{date===serviceDay()?'Yesterday’s messages':'Today’s feed'}</button>
     {before&&<button type="button" onClick={()=>setBefore(null)}>Latest messages</button>}
     {room.has_older&&messages[0]&&<button type="button" onClick={()=>setBefore(messages[0].id)}>Older messages</button>}
    </div>
@@ -194,8 +201,9 @@ function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate}:{
   {feedback&&<p role="status">{feedback}</p>}
   {actionError&&<p role="alert">{actionError}</p>}
   {chatAllowed&&chat.error&&<p role="alert">Crew messages: {chat.error} <button type="button" onClick={chat.refresh}>Retry messages</button></p>}
+  {chatAllowed&&includeYesterday&&!before&&yesterday.error&&<p role="alert">Yesterday’s messages could not load. <button type="button" onClick={yesterday.refresh}>Retry yesterday</button></p>}
   {postsAllowed&&posts.error&&<p role="alert">Team posts: {posts.error} <button type="button" onClick={posts.refresh}>Retry posts</button></p>}
-  {!entries.length&&((chatAllowed&&!room&&!chat.error)||(postsAllowed&&!posts.data&&!posts.error)
+  {!entries.length&&((chatAllowed&&!room&&!chat.error)||(includeYesterday&&chatAllowed&&!yesterday.data&&!yesterday.error)||(postsAllowed&&!posts.data&&!posts.error)
    ?<p role="status">Loading the feed…</p>:<p>No messages or posts to show yet.</p>)}
   <div className="home-live-entries">{entries.slice(0,visibleCount).map(entry=>{
    if(entry.kind==='post')return <HomeFeedPost key={'post:'+entry.id} location={location} post={entry.post}/>
@@ -204,7 +212,7 @@ function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate}:{
     <header>
      {msg.photo&&<img src={msg.photo} alt="" loading="lazy"/>}
      <strong style={nameStyle(msg.wall_style)}>{msg.name}</strong>
-     <time dateTime={msg.created_at}>{shiftClock(msg.created_at)}</time>
+     <time dateTime={msg.created_at}>{serviceDay(new Date(msg.created_at))!==date&&dateLabel(serviceDay(new Date(msg.created_at)),true)+' · '}{shiftClock(msg.created_at)}</time>
     </header>
     {(msg.body!=='Shared photos or videos.'||!msg.media?.length)&&
      <div className="home-live-message-text" style={responseStyle(msg.wall_style)}><InlineMessage body={msg.body} assets={msg.media??[]} bucket="crew-chat-media"/></div>}

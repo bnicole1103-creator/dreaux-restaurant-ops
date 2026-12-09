@@ -12,7 +12,7 @@ export function QuestBadgeMark({design}:{design:unknown}){
  </span>
 }
 
-export function QuestBadgeDesigner({location,current}:{location:string;current?:QuestBadgeDesign}){
+export function QuestBadgeDesigner({location,current,embedded=false}:{location:string;current?:QuestBadgeDesign;embedded?:boolean}){
  const [draft,setDraft]=useState<QuestBadgeDesign|null>(null)
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const lock=useRef(false)
@@ -37,8 +37,7 @@ export function QuestBadgeDesigner({location,current}:{location:string;current?:
   }catch(error){setError(String((error as {message?:string})?.message??error))}
   finally{lock.current=false;setBusy(false)}
  }
- return <details className="quest-badge-designer">
-  <summary>Design my Shift Challenge badge</summary>
+ const controls=<>
   <fieldset disabled={busy}>
    <div className="quest-badge-designer-fields">
     <label>Badge name<input value={design.title} maxLength={40} onChange={e=>change({title:e.target.value})}/></label>
@@ -61,5 +60,6 @@ export function QuestBadgeDesigner({location,current}:{location:string;current?:
   </fieldset>
   {error&&<p role="alert">{error}</p>}
   {notice&&<p role="status">{notice}</p>}
- </details>
+ </>
+ return embedded?<section className="quest-badge-designer">{controls}</section>:<details className="quest-badge-designer"><summary>Design my Shift Challenge badge</summary>{controls}</details>
 }

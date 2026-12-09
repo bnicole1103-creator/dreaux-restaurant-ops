@@ -22,3 +22,37 @@ export function menuSalesExamples(remaining:number,first:PricedChoice|null,secon
  }
  return {single:[a,b].filter((v):v is NonNullable<typeof v>=>!!v),mix,total:mix.reduce((sum,row)=>sum+row.total,0)}
 }
+
+export function suggestMenuSalesPlan(remaining:number,choices:PricedChoice[]) {
+ const goal=Math.round(remaining*100)
+ if(!Number.isSafeInteger(goal)||goal<=0)return []
+ const available=choices.filter(choice=>choice.price.minimum<=10000)
+ const categories=[
+  /entr[eé]e|main|pasta|plate|sandwich/i,
+  /cocktail|drink|beverage|wine|beer|spirit/i,
+  /dessert|sweets/i,
+ ]
+ const picks:PricedChoice[]=[]
+ const itemId=(choice:PricedChoice)=>choice.key.slice(0,choice.key.lastIndexOf(':'))
+ const unused=(choice:PricedChoice)=>!picks.some(pick=>itemId(pick)===itemId(choice))
+ for(const category of categories){
+  const choice=available.find(choice=>unused(choice)&&category.test(choice.category))
+  if(choice)picks.push(choice)
+ }
+ for(const choice of available){
+  if(picks.length>=3)break
+  if(unused(choice))picks.push(choice)
+ }
+ if(!picks.length)return []
+ const count=(item:PricedChoice,cents:number)=>Math.max(item.price.minimum,Math.ceil(cents/item.price.cents!))
+ // A small goal may only need one item; a larger goal gets a menu mix.
+ const selected=picks.filter((item,index)=>index===0||item.price.minimum*item.price.cents!<=goal*.45)
+ const weights=selected.length===3?[.55,.25,.20]:selected.length===2?[.70,.30]:[1]
+ let left=goal
+ const rows=selected.map((item,index)=>{
+  const quantity=count(item,index===selected.length-1?left:Math.floor(goal*weights[index]))
+  left-=quantity*item.price.cents!
+  return {item,quantity}
+ })
+ return rows.every(row=>row.quantity<=10000&&Number.isSafeInteger(row.quantity*row.item.price.cents!))?rows:[]
+}

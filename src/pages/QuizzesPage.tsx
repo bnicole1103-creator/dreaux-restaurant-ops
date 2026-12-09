@@ -1,3 +1,4 @@
+import {validDay} from '../lib/calendarDates'
 import {DesignSection} from '../components/DesignSection'
 import {AccessSection} from '../components/AppAccess'
 // page-designer-instrumented
@@ -36,9 +37,11 @@ function CompletedQuiz({title,date,result,running,monthly,submittedAt,earned}:{t
 }
 export function QuizzesPage(){
  const [params]=useSearchParams();const view=params.get("view")??"today"
+ const requestedDate=params.get('date')??'',requestedQuiz=params.get('quiz')??''
+ const linkedDate=view==='today'&&validDay(requestedDate)&&requestedDate<=quizToday()?requestedDate:null
 
  const access=useManagementAccess();const navigate=useNavigate()
- const [location,setLocation]=useState('');const [date,setDate]=useState(quizToday)
+ const [location,setLocation]=useState('');const [date,setDate]=useState(()=>linkedDate??quizToday())
  const [month,setMonth]=useState(()=>quizToday().slice(0,7));const [refresh,setRefresh]=useState(0)
  const [scheduled,setScheduled]=useState<{id:string;title:string;quiz_date:string}[]>([]);const [dayQuizzes,setDayQuizzes]=useState<{quiz:Quiz;result:QuizResult|null;scheduled:boolean}[]>([]);const [selectedQuiz,setSelectedQuiz]=useState('');const [quiz,setQuiz]=useState<Quiz|null>(null);const [result,setResult]=useState<QuizResult|null>(null)
  const [monthly,setMonthly]=useState<Monthly|null>(null);const [answers,setAnswers]=useState<Record<number,number>>({})
@@ -47,11 +50,11 @@ export function QuizzesPage(){
  const [scoresRefresh,setScoresRefresh]=useState(0)
  const [busy,setBusy]=useState(true);const [monthBusy,setMonthBusy]=useState(true);const [error,setError]=useState('');const [monthError,setMonthError]=useState('')
  useEffect(()=>{let live=true;void loadTenantData().then(t=>{if(!t.locations[0])throw new Error('No active location.');if(live)setLocation(t.locations[0].id)}).catch(e=>{if(live){setError(quizError(e));setBusy(false);setMonthBusy(false)}});return()=>{live=false}},[])
- useEffect(()=>{const check=()=>setDate(quizToday());const visible=()=>{if(document.visibilityState==='visible')check()};const timer=setInterval(check,30000);window.addEventListener('focus',check);document.addEventListener('visibilitychange',visible);return()=>{clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',visible)}},[])
+ useEffect(()=>{const check=()=>setDate(linkedDate??quizToday());check();const visible=()=>{if(document.visibilityState==='visible')check()};const timer=setInterval(check,30000);window.addEventListener('focus',check);document.addEventListener('visibilitychange',visible);return()=>{clearInterval(timer);window.removeEventListener('focus',check);document.removeEventListener('visibilitychange',visible)}},[linkedDate])
  useEffect(()=>{setMonth(date.slice(0,7))},[date])
  useEffect(()=>{if(!location)return;let live=true;setBusy(true);setError('');setQuiz(null);setResult(null);setDayQuizzes([]);setScheduled([]);setAnswers({});setConfirmSubmit(false);setSubmitError('');setSubmitted(false);void (async()=>{
-  try{const {data,error}=await supabase.rpc('quiz_staff_day_v2',{p_location_id:location,p_date:date});if(error)throw error;if(live){const entries=data.quizzes??[];setDayQuizzes(entries);setScheduled(data.scheduled??[]);const first=entries.find((x:{quiz:Quiz})=>x.quiz.id===selectedQuiz)??entries.find((x:{result:QuizResult|null})=>!x.result)??entries[0];setQuiz(first?.quiz??null);setResult(first?.result??null)}}catch(e){if(live)setError(quizError(e))}finally{if(live)setBusy(false)}
- })();return()=>{live=false}},[location,date,refresh])
+  try{const {data,error}=await supabase.rpc('quiz_staff_day_v2',{p_location_id:location,p_date:date});if(error)throw error;if(live){const entries=data.quizzes??[];setDayQuizzes(entries);setScheduled(data.scheduled??[]);const first=entries.find((x:{quiz:Quiz})=>x.quiz.id===(requestedQuiz||selectedQuiz))??entries.find((x:{result:QuizResult|null})=>!x.result)??entries[0];setQuiz(first?.quiz??null);setResult(first?.result??null)}}catch(e){if(live)setError(quizError(e))}finally{if(live)setBusy(false)}
+ })();return()=>{live=false}},[location,date,refresh,requestedQuiz])
  useEffect(()=>{if(!location)return;let live=true;setMonthBusy(true);setMonthError('');setMonthly(null);void (async()=>{
   try{const {data,error}=await supabase.rpc('quiz_staff_month',{p_location_id:location,p_month:month+'-01'});if(error)throw error;if(live)setMonthly(data)}catch(e){if(live)setMonthError(quizError(e))}finally{if(live)setMonthBusy(false)}
  })();return()=>{live=false}},[location,month,refresh,scoresRefresh])

@@ -72,3 +72,17 @@
 .crew-mission-staff > li {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.5rem;padding:.5rem 0;}
 
 .crew-mission-task-details[open] {flex-basis:100%;}
+
+.crew-quest .shift-challenge-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.crew-quest .shift-mission-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
+.crew-quest .shift-mission-tiles li { padding:0; border:0; min-width:0; }
+.shift-mission-tiles li > a, .shift-mission-tiles li > button {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start; gap:.55rem;
+  width:100%; height:100%; padding:.75rem; box-sizing:border-box; text-align:start;
+  color:inherit; background:var(--app-background); border:1px solid var(--app-border);
+  border-radius:12px; text-decoration:none; white-space:normal; overflow-wrap:anywhere;
+}
+.shift-mission-tiles small { margin-top:.25rem; }
+
+.crew-quest .shift-mission-tiles #shift-sales-tools { grid-column:1/-1; display:block; }
+.crew-quest .shift-mission-tiles #shift-sales-tools[hidden] { display:none; }
