@@ -23,7 +23,7 @@ export const shiftQuestMissions = [
   { key: 'preshift', label: 'Pre-shift', icon: BookOpen, path: '/preshift/feed', action: 'Read posts' },
   { key: 'quiz', label: 'Daily quiz', icon: Flag, path: '/quizzes', action: 'Open quizzes' },
   { key: 'tasks', label: 'Task lists', icon: ClipboardCheck, path: '/tasks', action: 'Open my lists' },
-  { key: 'sales', label: 'Sales target', icon: Target, path: '/sales-targets', action: 'Plan my sales' },
+  { key: 'sales', label: 'Sales target', icon: Target, path: '/sales-targets', action: 'Open sales target calculator' },
   { key: 'challenge', label: 'Daily challenge', icon: Gamepad2, path: null, action: 'Play challenge' },
 ] as const
 
@@ -251,7 +251,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
           <span><strong>{missionBadge?.label??label}</strong>
           {key==='sales'&&displayTarget!==null&&<small>{salesMoney(displayTarget)} {teamTarget?'team target':'assigned'}</small>}
           {key==='sales'&&teamTarget&&displayTarget===null&&!loading&&<small>Team target unavailable for this day</small>}
-          <small>{key==='sales'&&teamTarget?'Open sales tools':progress?.detail??(key==='sales'&&(!scheduled||!sales)?'Open sales tools':'Checking…')}</small>
+          <small>{key==='sales'&&teamTarget?'Open calculator':progress?.detail??(key==='sales'&&(!scheduled||!sales)?'Open calculator':'Checking…')}</small>
           {progress?.state==='open'&&(key==='preshift'||key==='quiz')&&<small>Due within 60 minutes of scheduled start</small>}
           {progress?.state==='open'&&key==='tasks'&&<small>Opening lists default to 90 minutes after scheduled start</small>}
           {key==='challenge'&&challenge?.focus&&<small>{challenge.focus}</small>}
