@@ -1,3 +1,4 @@
+import {ReservationDateBlocks} from '../components/ReservationBlockNotice'
 import { seatingOptions, seatingLabel, type SeatingPreference } from '../lib/reservationSeating'
 import {InquiryTags} from '../components/InquiryTags'
 import {TimeInput12} from '../components/TimeInput12'
@@ -353,6 +354,7 @@ export function ReservationInquiryPage({initialDate, initialLocationId, onEditor
                     <ScreenText id="ReservationInquiryPage.date">Preferred date</ScreenText>
                     <input required type="date" min={todayCentral()} value={preferredDate} onChange={(event) => setPreferredDate(event.target.value)} />
                   </label>
+                  <ReservationDateBlocks location={locationId} day={preferredDate}/>
                   <label>
                     <ScreenText id="ReservationInquiryPage.firstTime">First preferred time</ScreenText>
                     <TimeInput12 required  value={preferredTime} onChange={(event) => setPreferredTime(event.target.value)} />

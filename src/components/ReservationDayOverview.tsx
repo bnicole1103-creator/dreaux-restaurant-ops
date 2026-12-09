@@ -1,3 +1,4 @@
+import {ReservationDateBlocks} from './ReservationBlockNotice'
 import { useEffect, useMemo, useState } from 'react'
 import { capacityClock, planCapacity, type CapacityData } from '../lib/reservationCapacity'
 import { inquiryClock, inquiryReservationFields } from '../lib/inquiryReservationFields'
@@ -113,6 +114,7 @@ export function InquiryDayOverview({location,inquiry}:{location:string;inquiry:I
  if(!date)return <p>Add a requested date to see bookings and availability.</p>
  return <section className="reservation-day-inquiry">
   <div className="reservation-day-heading"><h3>Bookings & availability</h3><button type="button" disabled={loading||!location} onClick={()=>setRevision(value=>value+1)}>{loading?'Checking…':'Refresh availability'}</button></div>
+  <ReservationDateBlocks location={location} day={date}/>
   {error&&<p role="alert">Availability could not refresh. {data?.day===date?'Showing the last loaded day. ':''}{error}</p>}
   {data?.day===date&&<ReservationDayOverview data={data} inquiry={inquiry}/>}
  </section>
