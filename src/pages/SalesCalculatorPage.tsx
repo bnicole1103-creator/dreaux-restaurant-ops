@@ -37,7 +37,7 @@ export function SalesCalculatorPage(){
   {!canCalculate&&!canManage&&<p>Sales tools are restricted for your account.</p>}
   {error&&<p role="alert">{error}</p>}
   {(canCalculate||canManage)&&!location&&!error&&<p role="status">Loading sales tools…</p>}
-  {location&&canCalculate&&<HomeSalesQuick key={location} location={location}/>}
+  {location&&canCalculate&&<HomeSalesQuick key={location} location={location} defaultScope={access.manager||access.admin?'team':'individual'}/>}
   {location&&canManage&&<details onToggle={event=>{
    if(!event.currentTarget.open||opened.setup)return
    setSetupDate(serviceDay())

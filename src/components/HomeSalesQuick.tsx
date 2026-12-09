@@ -1,3 +1,4 @@
+import {loadHomeSalesTargets} from '../lib/homeSalesTargets'
 import {useEffect,useState} from 'react'
 import {DesignSection} from './DesignSection'
 import {supabase} from '../lib/supabase'
@@ -10,15 +11,15 @@ import {MenuSalesPlanner} from './MenuSalesPlanner'
 import './ProfileSalesTargets.css'
 import './HomeSalesQuick.css'
 type Targets={ready:boolean;team_target?:number|null;individual_target?:number|null}
-export function HomeSalesQuick({location}:{location:string}){
+export function HomeSalesQuick({location,defaultScope='individual'}:{location:string;defaultScope?:'individual'|'team'}){
  const [guestCount,setGuestCount]=useState('')
  const [spend,setSpend]=useState({individual:'35',team:'35'})
  const [scriptMoment,setScriptMoment]=useState<ScriptMoment>('best'),[scriptTone,setScriptTone]=useState<ScriptTone>('warm')
- const [targets,setTargets]=useState<Targets|null>(null),[items,setItems]=useState<SalesMenuItem[]>([]),[scope,setScope]=useState<'individual'|'team'>('individual'),[sales,setSales]=useState({individual:'',team:''}),[choice,setChoice]=useState(''),[script,setScript]=useState(''),[error,setError]=useState(''),[menuError,setMenuError]=useState(''),[loading,setLoading]=useState(true),[menuLoading,setMenuLoading]=useState(true),[refresh,setRefresh]=useState(0),[notice,setNotice]=useState(''),[day,setDay]=useState(serviceDay)
+ const [targets,setTargets]=useState<Targets|null>(null),[items,setItems]=useState<SalesMenuItem[]>([]),[scope,setScope]=useState<'individual'|'team'>(defaultScope),[sales,setSales]=useState({individual:'',team:''}),[choice,setChoice]=useState(''),[script,setScript]=useState(''),[error,setError]=useState(''),[menuError,setMenuError]=useState(''),[loading,setLoading]=useState(true),[menuLoading,setMenuLoading]=useState(true),[refresh,setRefresh]=useState(0),[notice,setNotice]=useState(''),[day,setDay]=useState(serviceDay)
  useEffect(()=>{const update=()=>{setDay(serviceDay());setRefresh(v=>v+1)};for(const name of ['focus','sales-targets-changed','menu-catalog-changed'])window.addEventListener(name,update);const timer=setInterval(()=>{if(document.visibilityState==='visible')update()},60000);return()=>{clearInterval(timer);for(const name of ['focus','sales-targets-changed','menu-catalog-changed'])window.removeEventListener(name,update)}},[])
  useEffect(()=>{setSales({individual:'',team:''});setSpend({individual:'35',team:'35'});setChoice('');setScript('');setGuestCount('')},[location,day])
- useEffect(()=>{let live=true;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);setLoading(true);setMenuLoading(true);setError('');setMenuError('');void supabase.rpc('my_home_sales_targets',{p_location_id:location,p_date:day}).abortSignal(controller.signal).then(r=>{if(!live)return;if(r.error){setTargets(null);setError(r.error.message)}else setTargets(r.data);setLoading(false)});void supabase.rpc('menu_sales_items',{p_location_id:location}).abortSignal(controller.signal).then(r=>{if(!live)return;if(r.error){setItems([]);setMenuError(r.error.message)}else setItems(r.data??[]);setMenuLoading(false)});return()=>{live=false;clearTimeout(timer);controller.abort()}},[location,day,refresh])
- const raw=scope==='team'?targets?.team_target:targets?.individual_target,goal=targets?.ready&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null,plan=salesProgressPlan(goal,spend[scope],sales[scope])
+ useEffect(()=>{let live=true;const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);setLoading(true);setMenuLoading(true);setError('');setMenuError('');void loadHomeSalesTargets(location,day,controller.signal,defaultScope==='team').then(value=>{if(live)setTargets(value)}).catch(e=>{if(live){setTargets(null);setError(String(e.message??e))}}).finally(()=>{if(live)setLoading(false)});void supabase.rpc('menu_sales_items',{p_location_id:location}).abortSignal(controller.signal).then(r=>{if(!live)return;if(r.error){setItems([]);setMenuError(r.error.message)}else setItems(r.data??[]);setMenuLoading(false)});return()=>{live=false;clearTimeout(timer);controller.abort()}},[location,day,refresh,defaultScope])
+ const raw=scope==='team'?targets?.team_target:targets?.individual_target,goal=(scope==='team'||targets?.ready)&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null,plan=salesProgressPlan(goal,spend[scope],sales[scope])
  const choices=Object.keys(menuServices).flatMap(key=>pricedMenuChoices(items,key as keyof typeof menuServices)),selected=choices.find(c=>c.key===choice),selectedItem=items.find(i=>selected?.key.startsWith(i.id+':'))
  const remaining=plan?.remaining,guests=Number(guestCount),pricePerGuest=remaining!=null&&remaining>0&&Number.isSafeInteger(guests)&&guests>0?Math.ceil(Math.round(remaining*100)/guests)/100:null
  const quantity=selected&&remaining!=null&&remaining>0?Math.max(selected.price.minimum,Math.ceil(Math.round(remaining*100)/selected.price.cents!)):null
