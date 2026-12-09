@@ -35,9 +35,12 @@ export function ProfileNextShift({location}:{location:string}){
  const shift=data?.shift
  const path='/schedule'+(shift?'?date='+shift.date:'')
  return <div className="profile-next-shift" aria-label="My next shift" aria-busy={busy}>
-  <div className="profile-next-shift-heading"><strong>Next shift</strong><Link to={path}>View schedule →</Link></div>
-  {shift?<><p className="profile-next-shift-date">{dateLabel(shift.date)}</p><p><time dateTime={shift.start}>{shiftClock(shift.start)}</time> – {shift.close?'Close':shift.business_decline?'Business decline':<time dateTime={shift.end}>{shiftClock(shift.end)}</time>}</p><p className="profile-next-shift-role">{shift.role}{shift.station?' · '+shift.station:''}</p></>:busy?<p role="status">Checking your next shift…</p>:!error&&<p>{!data?.has_saved_schedule?'Your schedule has not synced yet.':!data.linked?'Your schedule account is not linked yet. Ask management to link it.':'No upcoming shift found in the next 31 days.'}</p>}
-  {busy&&shift&&<small>Refreshing…</small>}{warning&&<small role="status">{warning}</small>}{error&&<small role="alert">{error}</small>}
+  <div className="profile-next-shift-heading"><strong>Next shift</strong><Link to={path}>Schedule →</Link></div>
+  {shift?<><p className="profile-next-shift-when">
+   <strong>{dateLabel(shift.date,true)}</strong>
+   <span><time dateTime={shift.start}>{shiftClock(shift.start)}</time> – {shift.close?'Close':shift.business_decline?'Business decline':<time dateTime={shift.end}>{shiftClock(shift.end)}</time>}</span>
+  </p><p className="profile-next-shift-role">{shift.role}{shift.station?' · '+shift.station:''}</p></>:busy?<p role="status">Checking your next shift…</p>:!error&&<p>{!data?.has_saved_schedule?'Your schedule has not synced yet.':!data.linked?'Your schedule account is not linked yet. Ask management to link it.':'No upcoming shift found in the next 31 days.'}</p>}
+  {warning&&<small role="status">{warning}</small>}{error&&<small role="alert">{error}</small>}
   {(error||warning||!shift&&!busy)&&<button type="button" disabled={busy} onClick={()=>setRefresh(v=>v+1)}>Refresh next shift</button>}
  </div>
 }

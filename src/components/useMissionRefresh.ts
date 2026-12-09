@@ -11,12 +11,14 @@ export function useMissionRefresh(location:string,day:string){
   }
   const timer=setInterval(refresh,25000)
   window.addEventListener('focus',refresh)
+  window.addEventListener('sales-targets-changed',refresh)
   window.addEventListener('crew-schedule-changed',rosterChanged)
   window.addEventListener('prepare-day-released',refresh)
   document.addEventListener('visibilitychange',refresh)
   return()=>{
    clearInterval(timer)
    window.removeEventListener('focus',refresh)
+   window.removeEventListener('sales-targets-changed',refresh)
    window.removeEventListener('crew-schedule-changed',rosterChanged)
    window.removeEventListener('prepare-day-released',refresh)
    document.removeEventListener('visibilitychange',refresh)

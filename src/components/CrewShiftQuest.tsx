@@ -12,6 +12,7 @@ import { TaskDialog } from './TaskDialog'
 import { RestaurantGamesPage } from '../pages/RestaurantGamesPage'
 import { gameCatalog, type GameId } from '../lib/extraRestaurantGames'
 import { loadHomeFeed } from '../lib/homeFeed'
+import { loadHomeSalesTargets } from '../lib/homeSalesTargets'
 import { salesMoney } from '../lib/salesTargets'
 import { nextServiceBoundary, serviceDateLabel, serviceDay } from '../lib/serviceDay'
 import { missionProgress, questProgress, taskMission, shiftQuestBadgeMessage, type MissionProgress } from '../lib/shiftQuest'
@@ -30,6 +31,7 @@ type MissionKey = (typeof shiftQuestMissions)[number]['key']
 type Challenge = { id: string; game_id: GameId; focus?: string }
 type QuestMission = MissionProgress & {destination?:string}
 type QuestData = Partial<Record<MissionKey, QuestMission>>
+type SalesGoal = {ready:boolean;team_target?:number|null;individual_target?:number|null}
 const unavailable: MissionProgress = { state: 'unavailable', detail: 'Couldn’t check progress' }
 
 export function CrewShiftQuest({ location, user, canShare, onShare, badge, compact = false }: {
@@ -45,7 +47,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const [eligibility,setEligibility]=useState<'checking'|'scheduled'|'off'|'unavailable'>('checking')
   const [data, setData] = useState<QuestData | null>(null)
   const [challenge, setChallenge] = useState<Challenge | null>(null)
-  const [assignedTarget,setAssignedTarget]=useState<number|null>(null)
+  const [displayTarget,setDisplayTarget]=useState<number|null>(null)
   const [game, setGame] = useState<GameId | null>(null)
   const [manualRefresh, setRefresh] = useState(0)
   const refresh = manualRefresh + useMissionRefresh(location,day)
@@ -54,7 +56,8 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const quizzes = access.can('quizzes', 'published') && access.can('home','quiz')
   const tasks = access.can('tasks', 'mine') && access.can('home','tasks')
   const salesTools = access.can('home', 'targets')
-  const salesSetup = (access.manager || access.admin) && access.can('settings','sales')
+  const teamTarget = access.manager || access.admin
+  const salesSetup = teamTarget && access.can('settings','sales')
   const sales = salesTools && access.can('closeout', 'staff')
   const allowedGames = gameCatalog.filter(g => g[3] === 'floor'
     ? access.can('floor', 'sections')
@@ -80,7 +83,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
     setChallenge(null)
     setGame(null)
     setEligibility('checking')
-    setAssignedTarget(null)
+    setDisplayTarget(null)
   }, [location, user, day])
 
   useEffect(() => {
@@ -101,13 +104,15 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       jobs.push(load().then(value => [key, value], () => [key, unavailable]))
     }
 
-    const salesGoal = salesTools&&!compact ? read<{ready:boolean;individual_target?:number|null}>('my_home_sales_targets', dateArg)
-      .then(goal=>{
-        const amount=Number(goal.individual_target)
-        const target=goal.ready&&Number.isFinite(amount)&&amount>0?amount:null
-        if(live)setAssignedTarget(target)
-        return {target,failed:false}
-      }).catch(()=>({target:null,failed:true})) : null
+    const salesGoal = (salesTools||salesSetup)&&!compact
+      ? loadHomeSalesTargets(location,day,controller.signal,teamTarget).then(goal=>{
+        const amount=teamTarget?goal.team_target:goal.individual_target
+        if(live)setDisplayTarget((teamTarget||goal.ready)&&amount!=null&&Number.isFinite(Number(amount))?Number(amount):null)
+        return {target:goal.ready&&goal.individual_target!=null?Number(goal.individual_target):null,failed:false}
+      }).catch(()=>{
+        if(live)setDisplayTarget(null)
+        return {target:null,failed:true}
+      }) : null
 
     async function loadProgress(){
       const scope=await read<{scheduled:boolean;quiz_required?:boolean;own_posts:string[];own_quizzes:string[]}>('shift_quest_context',{...locationArg,p_day:day})
@@ -146,7 +151,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       })))
 
       if (sales) check('sales', async () => {
-        const goal = salesGoal?await salesGoal:await read<{ready:boolean;individual_target?:number|null}>('my_home_sales_targets', dateArg)
+        const goal = salesGoal?await salesGoal:await read<SalesGoal>('my_home_sales_targets', dateArg)
           .then(value=>({target:value.ready?Number(value.individual_target):null,failed:false}))
         if(goal.failed)return unavailable
         const target=goal.target
@@ -192,7 +197,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       if(live)setLoading(false)
     })
     return () => { live = false; clearTimeout(timeout); controller.abort() }
-  }, [location, user, day, refresh, posts, quizzes, tasks, sales, salesTools, compact, allowedGames])
+  }, [location, user, day, refresh, posts, quizzes, tasks, sales, salesTools, salesSetup, teamTarget, compact, allowedGames])
 
   const [badgeData,setBadgeData]=useState<MissionBadgeData|null>(null)
   useEffect(()=>{
@@ -240,12 +245,13 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
     </> : null)}
     {!compact&&displayed.length>0&&<ul className="shift-mission-tiles">
       {displayed.map(({key,label,icon:Icon,path,action})=>{
-        const progress=data?.[key]
+        const progress=key==='sales'&&teamTarget?undefined:data?.[key]
         const missionBadge=badgeData?.missions.find(mission=>mission.mission_key===key)
         const tile=<><Icon size={19} aria-hidden="true"/>
           <span><strong>{missionBadge?.label??label}</strong>
-          {key==='sales'&&assignedTarget!==null&&<small>{salesMoney(assignedTarget)} assigned</small>}
-          <small>{progress?.detail??(key==='sales'&&(!scheduled||!sales)?'Open sales tools':'Checking…')}</small>
+          {key==='sales'&&displayTarget!==null&&<small>{salesMoney(displayTarget)} {teamTarget?'team target':'assigned'}</small>}
+          {key==='sales'&&teamTarget&&displayTarget===null&&!loading&&<small>Team target unavailable for this day</small>}
+          <small>{key==='sales'&&teamTarget?'Open sales tools':progress?.detail??(key==='sales'&&(!scheduled||!sales)?'Open sales tools':'Checking…')}</small>
           {progress?.state==='open'&&(key==='preshift'||key==='quiz')&&<small>Due within 60 minutes of scheduled start</small>}
           {progress?.state==='open'&&key==='tasks'&&<small>Opening lists default to 90 minutes after scheduled start</small>}
           {key==='challenge'&&challenge?.focus&&<small>{challenge.focus}</small>}

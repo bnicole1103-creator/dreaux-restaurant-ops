@@ -172,11 +172,11 @@ function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate,includeYest
   </header>
   {room?.can_chat&&<>
    <div className="home-live-feed-controls">
-    <label>{includeYesterday?'Chat date (today + yesterday)':'Chat date'} <input type="date" value={date} min={addDays(serviceDay(),-366)} max={addDays(serviceDay(),366)}
+    {!includeYesterday&&<label>Chat date <input type="date" value={date} min={addDays(serviceDay(),-366)} max={addDays(serviceDay(),366)}
      disabled={busy} onChange={event=>{
       const next=event.target.value
       if(validDay(next)&&event.target.validity.valid&&(!dirty||window.confirm('Discard your unsent message and switch days?')))changeDate(next)
-     }}/></label>
+     }}/></label>}
     {before&&<button type="button" onClick={()=>setBefore(null)}>Latest messages</button>}
     {room.has_older&&messages[0]&&<button type="button" onClick={()=>setBefore(messages[0].id)}>Older messages</button>}
    </div>
