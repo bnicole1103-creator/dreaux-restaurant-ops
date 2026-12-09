@@ -27,7 +27,7 @@ export function MyBadgesPage() {
   }, [revision])
 
   return <section className="crew-wall">
-    <Link to="/schedule#crew-chat">← Crew Wall</Link>
+    <Link to="/#crew-feed">← Crew Wall</Link>
     <h1>My Badges</h1>
     {error && <p role="alert">{error} <button type="button" onClick={() => {
       setError('')

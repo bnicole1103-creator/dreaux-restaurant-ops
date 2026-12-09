@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { HomeQuickActions } from '../components/HomeQuickActions'
 import { LayoutSection, CustomPageSections } from '../components/PageLayout'
+import { HomeCrewFeed } from '../components/HomeCrewFeed'
 import { PersonalHome } from '../components/PersonalSpace'
 import { useManagementAccess } from '../components/ManagementAccess'
 import { AccessSection } from '../components/AppAccess'
@@ -32,6 +33,7 @@ export function DashboardPage() {
  }, [])
 
  return <PersonalHome location={location} brand={name}
+  feed={location&&<LayoutSection id="home.crewFeed" label="Crew Wall"><HomeCrewFeed key={location} location={location}/></LayoutSection>}
   quickActions={location && <HomeQuickActions key={location} location={location} brand={name}/>}>
   {postAccess.gm && !new URLSearchParams(window.location.search).has('wording-preview') &&
    <Link data-editor-ignore="true" className="home-customize-link" to="/settings/wording">Customize Home →</Link>}

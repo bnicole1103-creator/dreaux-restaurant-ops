@@ -35,3 +35,5 @@
 .crew-week-preview-shift small {white-space:nowrap;color:var(--app-muted)}
 .crew-day-shifts summary {min-height:44px;padding:.5rem .15rem;cursor:pointer}
 @media (max-width:650px) {.crew-week-preview-day {flex-basis:min(100%,16rem)}}
+
+.crew-thought-wall .crew-card.crew-person-row { grid-template-columns: clamp(40px, 8vw, 46px) minmax(0, 1fr); }
