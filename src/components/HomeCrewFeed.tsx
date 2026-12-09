@@ -177,9 +177,6 @@ function LiveFeed({location,date,chatAllowed,postsAllowed,changeDate,includeYest
       const next=event.target.value
       if(validDay(next)&&event.target.validity.valid&&(!dirty||window.confirm('Discard your unsent message and switch days?')))changeDate(next)
      }}/></label>
-    <button type="button" disabled={busy} onClick={()=>{
-     if(!dirty||window.confirm('Discard your unsent message and switch days?'))changeDate(date===serviceDay()?addDays(date,-1):serviceDay())
-    }}>{date===serviceDay()?'Yesterday’s messages':'Today’s feed'}</button>
     {before&&<button type="button" onClick={()=>setBefore(null)}>Latest messages</button>}
     {room.has_older&&messages[0]&&<button type="button" onClick={()=>setBefore(messages[0].id)}>Older messages</button>}
    </div>
