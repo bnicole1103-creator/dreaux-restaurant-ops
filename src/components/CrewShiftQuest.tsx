@@ -1,13 +1,13 @@
 import {useMissionRefresh} from './useMissionRefresh'
 import {missionBadgeStudio,type MissionBadgeData} from '../lib/missionBadges'
-import {HomeDailyChallenge} from './HomeDailyChallenge'
-import {HomeSalesQuick} from './HomeSalesQuick'
-import {QuestBadgeMark, QuestBadgeDesigner} from './QuestBadgeDesigner'
+import {ProfileNextShift} from './ProfileNextShift'
+import {LayoutSection} from './PageLayout'
+import {QuestBadgeMark} from './QuestBadgeDesigner'
 import {safeQuestBadge,type QuestBadgeDesign} from '../lib/questBadgeDesign'
-import { Fragment, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { BookOpen, ClipboardCheck, Flag, Gamepad2, Target, Trophy } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useAppAccess } from './AppAccess'
+import { AccessSection, useAppAccess } from './AppAccess'
 import { TaskDialog } from './TaskDialog'
 import { RestaurantGamesPage } from '../pages/RestaurantGamesPage'
 import { gameCatalog, type GameId } from '../lib/extraRestaurantGames'
@@ -45,10 +45,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const [eligibility,setEligibility]=useState<'checking'|'scheduled'|'off'|'unavailable'>('checking')
   const [data, setData] = useState<QuestData | null>(null)
   const [challenge, setChallenge] = useState<Challenge | null>(null)
-  const [tool,setTool]=useState<'badge'|'challenge'|null>(null)
   const [assignedTarget,setAssignedTarget]=useState<number|null>(null)
-  const [salesOpen,setSalesOpen]=useState(false)
-  const [salesMounted,setSalesMounted]=useState(false)
   const [game, setGame] = useState<GameId | null>(null)
   const [manualRefresh, setRefresh] = useState(0)
   const refresh = manualRefresh + useMissionRefresh(location,day)
@@ -57,6 +54,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const quizzes = access.can('quizzes', 'published') && access.can('home','quiz')
   const tasks = access.can('tasks', 'mine') && access.can('home','tasks')
   const salesTools = access.can('home', 'targets')
+  const salesSetup = (access.manager || access.admin) && access.can('settings','sales')
   const sales = salesTools && access.can('closeout', 'staff')
   const allowedGames = gameCatalog.filter(g => g[3] === 'floor'
     ? access.can('floor', 'sections')
@@ -205,7 +203,7 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const awardKeys=new Set(badgeData?.awards.map(award=>award.mission_key))
   const scheduled=eligibility==='scheduled'
   const enabled = shiftQuestMissions.filter(mission => scheduled&&allowed[mission.key])
-  const displayed=compact?enabled:shiftQuestMissions.filter(mission=>enabled.includes(mission)||(mission.key==='sales'&&salesTools))
+  const displayed=compact?enabled:shiftQuestMissions.filter(mission=>enabled.includes(mission)||(mission.key==='sales'&&(salesTools||salesSetup)))
   const { done, assigned, cleared } = questProgress(enabled.map(mission => data?.[mission.key] ?? unavailable))
   if (scheduled && !enabled.length && !badgeData?.awards.length && !badgeData?.missions.some(mission=>mission.mission_key.startsWith("custom:")) && !access.manager && compact) return null
 
@@ -214,11 +212,10 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
       <div><h3>{compact?'My challenge progress':'Shift Challenge'}</h3><small>{serviceDateLabel(day)}</small></div>
       <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Refresh progress</button>
     </header>
-    {!compact&&<div className="shift-challenge-actions">
-      <button type="button" onClick={()=>setTool('badge')}>Design my badge</button>
-      {access.manager&&<><button type="button" onClick={()=>setTool('challenge')}>Manage daily challenge</button>
-        <Link to="/settings/mission-badges">Manage mission badges</Link></>}
-    </div>}
+    {!compact&&<Link className="shift-mission-manager" to="/mission-manager">Mission Manager</Link>}
+    {!compact&&<AccessSection page="home" section="schedule">
+      <LayoutSection id="home.nextShift" label="My next shift"><ProfileNextShift location={location}/></LayoutSection>
+    </AccessSection>}
     <div className="crew-quest-progress">
       {cleared?<QuestBadgeMark design={badge}/>:<Trophy aria-hidden="true" size={22}/>}
       <strong>{eligibility==='off'?'No shift scheduled today':eligibility==='unavailable'?'Couldn’t verify your schedule':eligibility==='checking'?'Checking your schedule…':cleared ? safeQuestBadge(badge).title : !data ? 'Checking your missions…'
@@ -248,30 +245,19 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
         const tile=<><Icon size={19} aria-hidden="true"/>
           <span><strong>{missionBadge?.label??label}</strong>
           {key==='sales'&&assignedTarget!==null&&<small>{salesMoney(assignedTarget)} assigned</small>}
-          <small>{progress?.detail??(key==='sales'&&!scheduled?'Open sales calculator':'Checking…')}</small>
+          <small>{progress?.detail??(key==='sales'&&(!scheduled||!sales)?'Open sales tools':'Checking…')}</small>
           {progress?.state==='open'&&(key==='preshift'||key==='quiz')&&<small>Due within 60 minutes of scheduled start</small>}
           {progress?.state==='open'&&key==='tasks'&&<small>Opening lists default to 90 minutes after scheduled start</small>}
           {key==='challenge'&&challenge?.focus&&<small>{challenge.focus}</small>}
           {progress?.state==='complete'&&<small>✓ Complete{missionBadge&&<> · <QuestBadgeMark design={missionBadge.badge}/> {missionBadge.badge.title}</>}</small>}</span>
         </>
-        return <Fragment key={key}><li data-state={progress?.state}>
-          {key==='sales'?<button type="button" aria-expanded={salesOpen} aria-controls="shift-sales-tools"
-            onClick={()=>{setSalesOpen(value=>!value);setSalesMounted(true)}}>{tile}</button>
-          :key==='challenge'?<button type="button" disabled={!challenge} aria-label={action}
+        return <li key={key} data-state={progress?.state}>
+          {key==='challenge'?<button type="button" disabled={!challenge} aria-label={action}
             onClick={()=>challenge&&setGame(challenge.game_id)}>{tile}</button>
           :path?<Link to={progress?.destination??(key==='quiz'?path+'?date='+day:path)}>{tile}</Link>:tile}
         </li>
-        {key==='sales'&&salesMounted&&<li id="shift-sales-tools" hidden={!salesOpen}>
-          <HomeSalesQuick key={location+day} location={location}/>
-        </li>}</Fragment>
       })}
     </ul>}
-    {tool==='badge'&&<TaskDialog title="Design my Shift Challenge badge" onClose={()=>setTool(null)}>
-      <QuestBadgeDesigner location={location} current={badge} embedded/>
-    </TaskDialog>}
-    {tool==='challenge'&&access.manager&&<TaskDialog title="Manage Daily Challenge" onClose={()=>{setTool(null);setRefresh(value=>value+1)}}>
-      <HomeDailyChallenge locationId={location} manageOnly/>
-    </TaskDialog>}
     {scheduled&&!compact&&badgeData?.missions.some(mission=>mission.mission_key.startsWith('custom:'))&&<details>
       <summary>Custom missions</summary>
       <ul>{badgeData.missions.filter(mission=>mission.mission_key.startsWith('custom:')).map(mission=><li key={mission.mission_key}>

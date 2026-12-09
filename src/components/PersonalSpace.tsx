@@ -2,17 +2,14 @@ import {HeaderChatPreview} from './HeaderChatPreview'
 import {ProfileBadgePreview} from './ProfileBadges'
 import {GenmojiInput} from './GenmojiInput'
 import {isGenmoji} from '../lib/personalSpace'
-import {LayoutSection} from './PageLayout'
 import {CrewShiftQuest} from './CrewShiftQuest'
 import {useNavigate} from 'react-router-dom'
 import {useAppAccess} from './AppAccess'
-import {serviceDay} from '../lib/serviceDay'
 import {DesignSection} from './DesignSection'
 import {PageWord} from './PageDesign'
 import {DecalControls} from './DecalControls'
-import {ProfileNextShift} from './ProfileNextShift'
 import {AccessSection} from './AppAccess'
-import {lazy,Suspense,useEffect,useRef,useState,type ReactNode} from 'react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {supabase} from '../lib/supabase'
 import {personalThemes,personalDecals,defaultPersonalConfig,safePersonalConfig,personalSpaceStyle,type PersonalConfig} from '../lib/personalSpace'
 import {personalStickerBank} from '../lib/stickerBank'
@@ -20,7 +17,6 @@ import {wallPatterns} from '../lib/chatWallStyle'
 import './PersonalSpace.css'
 import './HomeResponsive.css'
 import './HomeHeaderLayout.css'
-const SalesTargetSetup=lazy(()=>import('../pages/SalesTargetsPage').then(module=>({default:module.SalesTargetsPage})))
 type Space={config:PersonalConfig;version:number;user_id:string;name:string;photo:string|null}
 async function call(name:string,args:Record<string,unknown>){const c=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;try{const r=await Promise.race([supabase.rpc(name,args).abortSignal(c.signal),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{c.abort();reject(Error('Your profile customization did not respond. Reload to check the saved version.'))},25000)})]);if(r.error)throw r.error;return r.data}finally{if(timer)clearTimeout(timer)}}
 function StickerArt({id}:{id:string}) {
@@ -37,15 +33,13 @@ export function PersonalSpaceEditor({location,onSaved}:{location:string;onSaved?
  <option>All stickers</option>{[...new Set(personalStickerBank.map(sticker=>sticker[2]))].map(category=><option key={category}>{category}</option>)}
  </select></label><GenmojiInput disabled={busy||draft.stickers.length>=6} onAdd={image=>{if(!isGenmoji(image))return;setDraft(current=>current.stickers.length>=6?current:{...current,stickers:[...current.stickers,{id:image,spot:'right',size:36,rotation:0}]});setDirty(true);setNotice('')}}/><div className="personal-sticker-bank">{personalStickerBank.filter(sticker=>collection==='All stickers'||sticker[2]===collection).map(([id,emoji,,label])=><button type="button" key={id} aria-label={'Add sticker '+label} disabled={draft.stickers.length>=6} onClick={()=>change({stickers:[...draft.stickers,{id,spot:'right',size:36,rotation:0}]})}>{emoji}</button>)}</div>{draft.stickers.map((s,i)=><div className="personal-sticker-controls" key={i}><strong><StickerArt id={s.id}/></strong><label>Position<select value={s.spot} onChange={e=>change({stickers:draft.stickers.map((x,j)=>i===j?{...x,spot:e.target.value as typeof s.spot}:x)})}>{['left','center','right'].map(p=><option key={p}>{p}</option>)}</select></label><label>Size<input type="range" min="24" max="64" value={s.size} onChange={e=>change({stickers:draft.stickers.map((x,j)=>i===j?{...x,size:Number(e.target.value)}:x)})}/></label><label>Angle<input type="range" min="-25" max="25" value={s.rotation} onChange={e=>change({stickers:draft.stickers.map((x,j)=>i===j?{...x,rotation:Number(e.target.value)}:x)})}/></label><button type="button" aria-label={'Remove sticker '+(i+1)} onClick={()=>change({stickers:draft.stickers.filter((_,j)=>i!==j)})}>Remove</button></div>)}<div className="personal-preview" style={personalSpaceStyle(draft)}><PersonalDecor config={draft}/><strong>{data?.name||'My profile'}</strong><p>My shift · My schedule · My required work</p></div><div className="personal-actions"><button type="button" disabled={!dirty} onClick={()=>void save()}>{busy?'Saving…':'Save my theme & decorations'}</button><button type="button" onClick={()=>change(defaultPersonalConfig)}>Reset my theme</button></div></fieldset></details>
 }
-export function PersonalHome({location,children,brand,quickActions,feed}:{location:string;children:ReactNode;brand?:string;quickActions?:ReactNode;feed?:ReactNode}){
+export function PersonalHome({location,user,children,brand,quickActions,feed}:{location:string;user:string;children:ReactNode;brand?:string;quickActions?:ReactNode;feed?:ReactNode}){
  const navigate=useNavigate(),access=useAppAccess()
- const [data,setData]=useState<Space|null>(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0),[targetSetupOpened,setTargetSetupOpened]=useState(false)
+ const [data,setData]=useState<Space|null>(null),[error,setError]=useState(''),[refresh,setRefresh]=useState(0)
  useEffect(()=>{let live=true;setError('');if(location)void call('personal_space_load',{p_location_id:location}).then(d=>{if(live)setData(d)}).catch(e=>{if(live)setError(String(e.message??e))});return()=>{live=false}},[location,refresh])
  useEffect(()=>{const update=()=>setRefresh(v=>v+1);window.addEventListener('personal-space-saved',update);return()=>window.removeEventListener('personal-space-saved',update)},[])
- return <div className="personal-home page staff-home" data-design-block="home.layout" data-layout-group="home.layout" data-layout-label="Home sections" style={data?personalSpaceStyle(data.config):undefined}>{quickActions&&<div className="home-actions-flow">{quickActions}</div>}{location&&<DesignSection as="header" className="personal-home-header" data-design-block="home.profile" data-layout-item="true" data-layout-label="My profile">{!quickActions&&<div className="personal-home-masthead"><div className="personal-profile-brand"><PageWord id="home.profile.brand">{brand||"JusTini’s New Orleans"}</PageWord></div></div>}<PersonalDecor config={data?.config}/><div className="personal-profile-top" data-design-block="home.profile.top" data-layout-group="home.profile.top" data-layout-label="Profile and sales targets"><div className="personal-identity" data-design-block="home.profile.identity" data-layout-item="true" data-layout-label="Profile identity">{data?.photo?<img src={data.photo} alt=""/>:<span className="personal-initial" aria-hidden="true">{data?.name?.charAt(0)||'✦'}</span>}<div><p><PageWord id="home.profile.label">My profile</PageWord></p><h1>{data?.name||'My Home'}</h1><ProfileBadgePreview location={location}/></div></div><AccessSection page="schedule" section="chat"><HeaderChatPreview enabled={true}/></AccessSection></div>{error&&<p role="alert">Personal theme unavailable: {error}</p>}<PersonalSpaceEditor location={location}/></DesignSection>}{feed}{location&&data?.user_id&&<div className="home-shift-quest" data-editor-ignore="true"><CrewShiftQuest
-  key={location+data.user_id} location={location} user={data.user_id} canShare={access.can('schedule','chat')}
-  badge={data.config?.questBadge} onShare={()=>navigate('/#crew-feed',{state:{shareShiftQuest:true}})}/></div>}
- {location&&access.manager&&access.can('settings','sales')&&<details onToggle={event=>{if(event.currentTarget.open)setTargetSetupOpened(true)}}><summary>Adjust team and employee sales targets</summary>
-  {targetSetupOpened&&<Suspense fallback={<p role="status">Loading sales target setup…</p>}><SalesTargetSetup key={location+serviceDay()} initialDate={serviceDay()} locationId={location} /></Suspense>}
- </details>}{location&&<AccessSection page="home" section="schedule"><LayoutSection id="home.nextShift" label="My next shift"><ProfileNextShift location={location}/></LayoutSection></AccessSection>}{children}</div>
+ return <div className="personal-home page staff-home" data-design-block="home.layout" data-layout-group="home.layout" data-layout-label="Home sections" style={data?personalSpaceStyle(data.config):undefined}>{quickActions&&<div className="home-actions-flow">{quickActions}</div>}{location&&<DesignSection as="header" className="personal-home-header" data-design-block="home.profile" data-layout-item="true" data-layout-label="My profile">{!quickActions&&<div className="personal-home-masthead"><div className="personal-profile-brand"><PageWord id="home.profile.brand">{brand||"JusTini’s New Orleans"}</PageWord></div></div>}<PersonalDecor config={data?.config}/><div className="personal-profile-top" data-design-block="home.profile.top" data-layout-group="home.profile.top" data-layout-label="Profile and sales targets"><div className="personal-identity" data-design-block="home.profile.identity" data-layout-item="true" data-layout-label="Profile identity">{data?.photo?<img src={data.photo} alt=""/>:<span className="personal-initial" aria-hidden="true">{data?.name?.charAt(0)||'✦'}</span>}<div><p><PageWord id="home.profile.label">My profile</PageWord></p><h1>{data?.name||'My Home'}</h1><ProfileBadgePreview location={location}/></div></div><AccessSection page="schedule" section="chat"><HeaderChatPreview enabled={true}/></AccessSection></div>{error&&<p role="alert">Personal theme unavailable: {error}</p>}<PersonalSpaceEditor location={location}/></DesignSection>}{feed}{location&&<div className="home-shift-quest" data-editor-ignore="true"><CrewShiftQuest
+  key={location+user} location={location} user={user} canShare={access.can('schedule','chat')}
+  badge={data?.config?.questBadge} onShare={()=>navigate('/#crew-feed',{state:{shareShiftQuest:true}})}/></div>}
+ {children}</div>
 }

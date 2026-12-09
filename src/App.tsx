@@ -169,7 +169,8 @@ function AppContent() {
     <SignupGate key={session.user.id} userId={session.user.id}>
     <AppAccessProvider><AppShell session={session}><AppPageAccess>
       <Routes>
-        <Route path="/settings/mission-badges" element={<ManagementOnly><MissionBadgeStudioPage /></ManagementOnly>} />
+        <Route path="/mission-manager" element={<MissionBadgeStudioPage />} />
+        <Route path="/settings/mission-badges" element={<ManagementOnly><MissionBadgeStudioPage fromSettings /></ManagementOnly>} />
         <Route path="/settings/staff-view" element={<ManagementOnly gmOnly><StaffViewPage/></ManagementOnly>}/>
         <Route path="/inventory" element={<InventoryPage />} />
         <Route path="/prepare-day" element={<ManagementOnly><PrepareDayPage /></ManagementOnly>} />
@@ -206,7 +207,7 @@ function AppContent() {
 
         <Route
           path="/"
-          element={<DashboardPage />}
+          element={<DashboardPage user={session.user.id} />}
         />
 
         <Route

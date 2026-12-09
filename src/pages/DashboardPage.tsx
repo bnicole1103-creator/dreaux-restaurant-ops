@@ -13,7 +13,7 @@ import { loadTenantData } from '../lib/tenant'
 import '../components/HomeArrangement.css'
 import './Appearance.css'
 
-export function DashboardPage() {
+export function DashboardPage({user}:{user:string}) {
  const postAccess = useManagementAccess()
  const [location,setLocation] = useState('')
  const [name,setName] = useState('')
@@ -32,7 +32,7 @@ export function DashboardPage() {
   return () => { live = false }
  }, [])
 
- return <PersonalHome location={location} brand={name}
+ return <PersonalHome location={location} user={user} brand={name}
   feed={location&&<LayoutSection id="home.crewFeed" label="Crew Wall"><HomeCrewFeed key={location} location={location}/></LayoutSection>}
   quickActions={location && <HomeQuickActions key={location} location={location} brand={name}/>}>
   {postAccess.gm && !new URLSearchParams(window.location.search).has('wording-preview') &&

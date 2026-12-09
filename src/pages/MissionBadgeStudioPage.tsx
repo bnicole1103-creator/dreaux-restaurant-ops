@@ -1,15 +1,82 @@
 import {BadgeGenmojiControl} from '../components/BadgeGenmojiControl'
 import {Link} from 'react-router-dom'
+import {useAppAccess} from '../components/AppAccess'
+import {HomeDailyChallenge} from '../components/HomeDailyChallenge'
 import {BadgeNotificationSettings} from '../components/BadgeNotificationSettings'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {QuestBadgeMark} from '../components/QuestBadgeDesigner'
+import {QuestBadgeDesigner,QuestBadgeMark} from '../components/QuestBadgeDesigner'
+import {safePersonalConfig} from '../lib/personalSpace'
+import {supabase} from '../lib/supabase'
 import {loadTenantData} from '../lib/tenant'
 import {loadLocationTeam,type TeamMember} from '../lib/team'
 import {builtInBadgeMissions,missionBadgeStudio,type MissionBadgeData} from '../lib/missionBadges'
 import {defaultQuestBadge,questBadgeColors,questBadgeIcons,questBadgeShapes,questIconGroups,type QuestBadgeDesign} from '../lib/questBadgeDesign'
 
-export function MissionBadgeStudioPage(){
- const [location,setLocation]=useState(''),[data,setData]=useState<MissionBadgeData|null>(null),[team,setTeam]=useState<TeamMember[]>([])
+export function MissionBadgeStudioPage({fromSettings=false}:{fromSettings?:boolean}){
+ const access=useAppAccess()
+ const [location,setLocation]=useState('')
+ const [error,setError]=useState('')
+ const [opened,setOpened]=useState({personal:false,missions:fromSettings,challenge:false})
+ useEffect(()=>{
+  let live=true
+  void loadTenantData().then(tenant=>{
+   const id=tenant.locations[0]?.id
+   if(!id)throw Error('No active location.')
+   if(live)setLocation(id)
+  }).catch(e=>{if(live)setError(String(e.message??e))})
+  return()=>{live=false}
+ },[])
+ function open(section:keyof typeof opened){
+  setOpened(previous=>previous[section]?previous:{...previous,[section]:true})
+ }
+ return <section className="page">
+  <Link className="workspace-back" to={fromSettings?'/settings':'/'}>← {fromSettings?'Settings':'Home'}</Link>
+  <h1>Mission Manager</h1>
+  {error&&<p role="alert">{error}</p>}
+  {!location&&!error&&<p role="status">Loading mission tools…</p>}
+  {location&&<>
+   <details onToggle={event=>{if(event.currentTarget.open)open('personal')}}>
+    <summary>Design my Shift Challenge badge</summary>
+    {opened.personal&&<PersonalBadgeTools key={location} location={location}/>}
+   </details>
+   {(fromSettings||access.manager&&access.can('settings'))&&
+    <details open={fromSettings||undefined} onToggle={event=>{if(event.currentTarget.open)open('missions')}}>
+     <summary>Design and manage mission badges</summary>
+     {opened.missions&&<MissionBadgeTools key={location} location={location}/>}
+    </details>}
+   {access.manager&&<details onToggle={event=>{if(event.currentTarget.open)open('challenge')}}>
+    <summary>Manage Daily Challenge</summary>
+    {opened.challenge&&<HomeDailyChallenge key={location} locationId={location} manageOnly/>}
+   </details>}
+  </>}
+ </section>
+}
+
+function PersonalBadgeTools({location}:{location:string}){
+ const [badge,setBadge]=useState<QuestBadgeDesign>()
+ const [loaded,setLoaded]=useState(false)
+ const [error,setError]=useState('')
+ const [attempt,setAttempt]=useState(0)
+ useEffect(()=>{
+  let live=true
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),20000)
+  void (async()=>{
+   try{
+    const {data,error}=await supabase.rpc('personal_space_load',{p_location_id:location}).abortSignal(controller.signal)
+    if(error)throw error
+    if(live){setBadge(safePersonalConfig(data?.config).questBadge);setLoaded(true)}
+   }catch(e){if(live)setError(String((e as {message?:string}).message??e))}
+   finally{clearTimeout(timer)}
+  })()
+  return()=>{live=false;clearTimeout(timer);controller.abort()}
+ },[location,attempt])
+ if(error)return <p role="alert">{error} <button type="button" onClick={()=>{setError('');setAttempt(value=>value+1)}}>Retry badge design</button></p>
+ return loaded?<QuestBadgeDesigner location={location} current={badge} embedded/>:<p role="status">Loading your badge design…</p>
+}
+
+function MissionBadgeTools({location}:{location:string}){
+ const [data,setData]=useState<MissionBadgeData|null>(null),[team,setTeam]=useState<TeamMember[]>([])
  const [key,setKey]=useState(''),[name,setName]=useState(''),[instructions,setInstructions]=useState('')
  const [design,setDesign]=useState(defaultQuestBadge)
  const [awardKey,setAwardKey]=useState(''),[employee,setEmployee]=useState(''),[reason,setReason]=useState('')
@@ -17,14 +84,11 @@ export function MissionBadgeStudioPage(){
  const lock=useRef(false)
  useEffect(()=>{
   let live=true
-  void loadTenantData().then(async tenant=>{
-   const id=tenant.locations[0]?.id
-   if(!id)throw Error('No active location.')
-   const [studio,members]=await Promise.all([missionBadgeStudio(id),loadLocationTeam(id)])
-   if(live){setLocation(id);setData(studio);setTeam(members)}
+  void Promise.all([missionBadgeStudio(location),loadLocationTeam(location)]).then(([studio,members])=>{
+   if(live){setData(studio);setTeam(members)}
   }).catch(e=>{if(live)setError(String(e.message??e))})
   return()=>{live=false}
- },[])
+ },[location])
  function select(value:string){
   const mission=data?.missions.find(row=>row.mission_key===value)
   const label=mission?.label??builtInBadgeMissions[value as keyof typeof builtInBadgeMissions]??''
@@ -47,9 +111,7 @@ export function MissionBadgeStudioPage(){
   }catch(e){setError(String((e as {message?:string}).message??e))}
   finally{lock.current=false;setBusy(false)}
  }
- return <main className="page">
-  <Link className="workspace-back" to="/settings">← Settings</Link>
-  <h1>Mission Badges</h1>
+ return <>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
   {!data&&!error&&<p role="status">Loading badge studio…</p>}
   {data&&<>
@@ -97,5 +159,5 @@ export function MissionBadgeStudioPage(){
     <button type="submit">Award badge</button>
    </fieldset></form>
   </>}
- </main>
+ </>
 }

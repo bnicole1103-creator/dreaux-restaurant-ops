@@ -73,7 +73,12 @@
 
 .crew-mission-task-details[open] {flex-basis:100%;}
 
-.crew-quest .shift-challenge-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
+.crew-quest .shift-mission-manager {
+  justify-self:start; display:inline-flex; align-items:center; min-height:44px; padding:.4rem .85rem;
+  color:inherit; background:var(--app-background); border:1px solid var(--app-border);
+  border-radius:12px; text-decoration:none; font-weight:700;
+}
+.crew-quest .profile-next-shift { max-width:none; margin-top:0; }
 .crew-quest .shift-mission-tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; }
 .crew-quest .shift-mission-tiles li { padding:0; border:0; min-width:0; }
 .shift-mission-tiles li > a, .shift-mission-tiles li > button {
@@ -83,6 +88,3 @@
   border-radius:12px; text-decoration:none; white-space:normal; overflow-wrap:anywhere;
 }
 .shift-mission-tiles small { margin-top:.25rem; }
-
-.crew-quest .shift-mission-tiles #shift-sales-tools { grid-column:1/-1; display:block; }
-.crew-quest .shift-mission-tiles #shift-sales-tools[hidden] { display:none; }
