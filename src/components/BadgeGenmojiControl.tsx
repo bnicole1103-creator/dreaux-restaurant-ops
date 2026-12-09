@@ -2,8 +2,8 @@ import {useEffect,useRef,useState} from 'react'
 import {prepareGenmoji,type GenmojiImage} from '../lib/genmoji'
 import {ComposerSticker} from './ComposerSticker'
 
-export function BadgeGenmojiControl({disabled,active,onChange}:{
- disabled:boolean;active:boolean;onChange:(image:GenmojiImage|undefined)=>void
+export function BadgeGenmojiControl({disabled,active,onChange,context='badge'}:{
+ disabled:boolean;active:boolean;context?:'badge'|'notification';onChange:(image:GenmojiImage|undefined)=>void
 }){
  const live=useRef(true),lock=useRef(false)
  const [loading,setLoading]=useState(false)
@@ -17,7 +17,7 @@ export function BadgeGenmojiControl({disabled,active,onChange}:{
   setStatus('')
   try{
    const png=await prepareGenmoji(file)
-   if(live.current){onChange(png);setStatus('Genmoji added to the badge preview.')}
+   if(live.current){onChange(png);setStatus('Genmoji added to the '+context+' preview.')}
   }catch(error){
    if(live.current)setStatus((error as Error).message||'This Genmoji could not be read.')
   }finally{
@@ -34,7 +34,7 @@ export function BadgeGenmojiControl({disabled,active,onChange}:{
     event.currentTarget.value=''
     if(file)void useImage(file)
    }}/></label>
-  {active&&<button type="button" disabled={disabled||loading} onClick={()=>{onChange(undefined);setStatus('Standard badge icon restored.')}}>
+  {active&&<button type="button" disabled={disabled||loading} onClick={()=>{onChange(undefined);setStatus('Standard '+context+' icon restored.')}}>
    Use standard icon
   </button>}
   {(loading||status)&&<p role="status">{loading?'Preparing Genmoji…':status}</p>}

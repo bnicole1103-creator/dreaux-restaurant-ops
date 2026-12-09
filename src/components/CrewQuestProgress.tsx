@@ -6,7 +6,7 @@ import {safeQuestBadge} from '../lib/questBadgeDesign'
 import {useEffect,useRef,useState} from 'react'
 import {Trophy} from 'lucide-react'
 import {supabase} from '../lib/supabase'
-import {serviceDateLabel} from '../lib/serviceDay'
+import {serviceDateLabel,serviceDay} from '../lib/serviceDay'
 import {shiftQuestMissions} from './CrewShiftQuest'
 import './CrewShiftQuest.css'
 
@@ -20,6 +20,10 @@ type MissionDetail = {badge:unknown;staff:Staff[]}
 function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:string;day:string;mission:Mission;revision:number;onClose:()=>void;onAward:()=>void}){
  const [detail,setDetail]=useState<MissionDetail|null>(null)
  const [error,setError]=useState('')
+ const [noticeFeedback,setNoticeFeedback]=useState('')
+ const [noticeError,setNoticeError]=useState('')
+ const [sent,setSent]=useState<Record<string,boolean>>({})
+ const [sending,setSending]=useState(false)
  const [busy,setBusy]=useState(false)
  const [retry,setRetry]=useState(0)
  const lock=useRef(false)
@@ -47,8 +51,22 @@ function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:
   }catch(problem){setError(String((problem as Error).message??problem))}
   finally{lock.current=false;setBusy(false)}
  }
+ async function sendNotice(person:Staff){
+  if(lock.current||person.done||sent[person.user_id])return
+  if(!window.confirm('Send '+person.name+' a private missed-deadline notice for '+mission.label+' on '+serviceDateLabel(day)+'?'))return
+  lock.current=true;setSending(true);setNoticeError('');setNoticeFeedback('')
+  try{
+   const {data,error}=await supabase.rpc('send_mission_deadline_notice',{...args,p_user_id:person.user_id})
+   if(error)throw error
+   setSent(current=>({...current,[person.user_id]:true}))
+   setNoticeFeedback(data?'Notice sent to '+person.name+'.':'A notice was already sent to '+person.name+'.')
+  }catch(problem){setNoticeError(String((problem as Error).message??problem))}
+  finally{lock.current=false;setSending(false)}
+ }
  const awardedCount=detail?.staff.filter(person=>person.awarded).length??0
- return <TaskDialog title={mission.label+' · '+serviceDateLabel(day)} onClose={onClose} busy={busy}>
+ return <TaskDialog title={mission.label+' · '+serviceDateLabel(day)} onClose={onClose} busy={busy||sending}>
+  {noticeFeedback&&<p role="status">{noticeFeedback}</p>}
+  {noticeError&&<p role="alert">{noticeError}</p>}
   {error&&<p role="alert">{error} <button type="button" disabled={busy} onClick={()=>setRetry(value=>value+1)}>Refresh mission</button></p>}
   {!detail&&!error&&<p role="status">Loading staff progress…</p>}
   {detail&&(detail.staff.length===0?<p>No staff assigned to this mission.</p>:<>
@@ -65,7 +83,10 @@ function MissionStaff({location,day,mission,revision,onClose,onAward}:{location:
         <ul>{list.items.map((item,index)=><li key={index}>{item}</li>)}</ul>
        </div>):<p>{person.unfinished_task_lists?'No unfinished checklist items.':'Checklist details are unavailable.'}</p>}
       </details>:<strong>{person.name}</strong>}
-      {person.awarded?<span>{person.done?'Badge awarded':'Badge awarded · work still open'}</span>:done&&<button type="button" disabled={busy} aria-label={'Award badge to '+person.name} onClick={()=>void award(person)}>Award badge</button>}
+      {person.awarded?<span>{person.done?'Badge awarded':'Badge awarded · work still open'}</span>:done&&<button type="button" disabled={busy||sending} aria-label={'Award badge to '+person.name} onClick={()=>void award(person)}>Award badge</button>}
+      {!done&&day<=serviceDay()&&(sent[person.user_id]?<span>Notice sent</span>:
+        <button type="button" disabled={busy||sending} aria-label={'Send missed-deadline notice to '+person.name}
+          onClick={()=>void sendNotice(person)}>Send missed-deadline notice</button>)}
      </li>)}</ul>:<p>{done?'Nobody has completed this mission yet.':'Everyone assigned has completed this mission.'}</p>}
     </section>
    })}

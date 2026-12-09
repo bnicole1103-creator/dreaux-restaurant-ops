@@ -1,3 +1,4 @@
+import {isGenmoji, type GenmojiImage} from "./genmoji"
 import {supabase} from './supabase'
 
 export const celebrationStyles = {
@@ -29,4 +30,22 @@ export async function badgeNotificationStyle(location:string, includeRecap=false
   })
   if(error) throw error
   return data as NotificationState
+}
+
+export type NoticeIcons = Record<keyof BadgeNotificationChoices, GenmojiImage | null>
+export type DeadlineNotice = {id:string; service_day:string; mission:string}
+export const defaultNoticeIcons:NoticeIcons = {celebration:null,missed:null}
+
+export async function missionNoticeSettings(location:string, includeNotices=false, icons?:Partial<NoticeIcons>, styles?:Partial<BadgeNotificationChoices>) {
+  const {data,error} = await supabase.rpc('mission_notice_settings', {
+    p_location_id:location, p_include_notices:includeNotices, ...(icons && {p_icons:icons}), ...(styles && {p_styles:styles}),
+  })
+  if(error?.code==='PGRST202'&&!icons&&!styles)return {icons:defaultNoticeIcons,pending:[] as DeadlineNotice[],available:false,styles:null}
+  if(error)throw error
+  return {
+    icons:{celebration:isGenmoji(data?.celebration)?data.celebration:null,missed:isGenmoji(data?.missed)?data.missed:null} as NoticeIcons,
+    pending:(data?.pending??[]) as DeadlineNotice[],
+    available:true,
+    styles:(data?.styles??null) as NotificationState|null,
+  }
 }

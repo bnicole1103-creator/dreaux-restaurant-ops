@@ -2,8 +2,9 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Link } from 'react-router-dom'
 import { earnedBadgeLabel, loadBadgeCollection, type BadgeCollection } from '../lib/badgeCollection'
 import { loadTenantData } from '../lib/tenant'
-import { badgeNotificationStyle, type BadgeNotificationChoices } from '../lib/badgeNotificationStyles'
-import { serviceDay } from '../lib/serviceDay'
+import { badgeNotificationStyle, defaultNoticeIcons, missionNoticeSettings, type DeadlineNotice, type BadgeNotificationChoices } from '../lib/badgeNotificationStyles'
+import { supabase } from '../lib/supabase'
+import { serviceDateLabel, serviceDay } from '../lib/serviceDay'
 import { EarnedBadgeNotification, MissedMissionNotification, type CelebratedBadge } from './BadgeNotification'
 import { QuestBadgeMark } from './QuestBadgeDesigner'
 import './ProfileBadges.css'
@@ -16,6 +17,12 @@ export function ProfileBadgesProvider({ user, children }: { user: string; childr
   const [celebration, setCelebration] = useState<CelebratedBadge[]>([])
 
   const [choices,setChoices] = useState<BadgeNotificationChoices>({ celebration:'confetti', missed:'sad' })
+  const [icons,setIcons] = useState(defaultNoticeIcons)
+  const [notices,setNotices] = useState<DeadlineNotice[]>([])
+  const [dismissError,setDismissError] = useState('')
+  const [dismissing,setDismissing] = useState(false)
+  const dismissedNotices = useRef(new Set<string>())
+  const dismissLock = useRef(false)
   const [recap,setRecap] = useState<{key:string; missions:string[]}>()
   const dismissedRecap = useRef('')
 
@@ -49,8 +56,12 @@ export function ProfileBadgesProvider({ user, children }: { user: string; childr
             setRecap({key,missions:value.missed_missions})
           }else setRecap(undefined)
         }).catch(()=>{ /* Keep the built-in celebration if style settings are unavailable. */ })
-        const collection = await loadBadgeCollection(location)
-        await styleRequest
+        const noticeRequest = missionNoticeSettings(location,true).then(result=>{
+          if(!active)return
+          setIcons(result.icons)
+          setNotices(result.pending.filter(notice=>!dismissedNotices.current.has(notice.id)))
+        }).catch(()=>{ /* A refresh retries loading custom icons and pending notices. */ })
+        const [collection] = await Promise.all([loadBadgeCollection(location),styleRequest,noticeRequest])
         if (!active) return
         setState({ location, collection })
         const newlyEarned = collection.badges.flatMap(badge => {
@@ -81,13 +92,33 @@ export function ProfileBadgesProvider({ user, children }: { user: string; childr
     }
   }, [user])
 
+  const notice=notices[0]
+  async function dismissNotice(notice:DeadlineNotice) {
+    if(!state?.location||dismissLock.current)return
+    dismissLock.current=true
+    setDismissing(true)
+    setDismissError('')
+    try{
+      const {error}=await supabase.rpc('dismiss_mission_deadline_notice',{p_location_id:state.location,p_notice_id:notice.id})
+      if(error)throw error
+      dismissedNotices.current.add(notice.id)
+      setNotices(current=>current.filter(item=>item.id!==notice.id))
+    }catch{setDismissError('Couldn’t dismiss this notice. Tap Dismiss to retry.')}
+    finally{dismissLock.current=false;setDismissing(false)}
+  }
+
   return <BadgeContext.Provider value={state}>
     {children}
-    {celebration.length > 0 ? <EarnedBadgeNotification style={choices.celebration} awards={celebration}>
+    {celebration.length > 0 ? <EarnedBadgeNotification style={choices.celebration} genmoji={icons.celebration} awards={celebration}>
       <Link to="/my-badges" onClick={() => setCelebration([])}>View badges</Link>
       <button type="button" onClick={() => setCelebration([])}>Dismiss</button>
-    </EarnedBadgeNotification> : recap && choices.missed!=='off' &&
-      <MissedMissionNotification style={choices.missed} detail={recap.missions.map(earnedBadgeLabel).join(' · ')}>
+    </EarnedBadgeNotification> : notice && choices.missed!=='off' ?
+      <MissedMissionNotification title="Missed mission deadline" style={choices.missed} genmoji={icons.missed}
+        detail={earnedBadgeLabel(notice.mission)+' · '+serviceDateLabel(notice.service_day)}>
+        <button type="button" disabled={dismissing} onClick={()=>void dismissNotice(notice)}>Dismiss</button>
+        {dismissError&&<p role="alert">{dismissError}</p>}
+      </MissedMissionNotification> : recap && choices.missed!=='off' &&
+      <MissedMissionNotification style={choices.missed} genmoji={icons.missed} detail={recap.missions.map(earnedBadgeLabel).join(' · ')}>
         <button type="button" onClick={()=>{
           dismissedRecap.current=recap.key
           try { localStorage.setItem(recap.key,'1') } catch { /* Keep the dismissal for this visit. */ }
