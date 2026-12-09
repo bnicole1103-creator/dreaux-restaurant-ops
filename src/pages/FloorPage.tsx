@@ -25,6 +25,7 @@ import {ReservationGuestbook} from '../components/ReservationGuestbook'
 import {notifyReservationsChanged} from '../lib/reservationSync'
 import {activeReservations,isCanceledReservation,useReservationRevision} from '../lib/reservationSync'
 import {FloorFloatingPanel} from '../components/FloorFloatingPanel'
+import {FloorActivityLog,FloorGuestForms} from '../components/FloorServiceTools'
 import './FloorWorkspace.css'
 import {orderRooms} from '../lib/roomOrder'
 import {DesignSection} from '../components/DesignSection'
@@ -184,6 +185,7 @@ export function FloorPage() {
   const [floorNotice,setFloorNotice]=useState('')
   const [seatServerId,setSeatServerId]=useState('')
   const [manualReservation,setManualReservation]=useState(false)
+  const [serviceTool,setServiceTool]=useState<'forms'|'activity'|null>(null)
   const [organizationId, setOrganizationId] = useState('')
   const [locationId, setLocationId] = useState('')
 
@@ -1840,6 +1842,8 @@ const [partySize, setPartySize] = useState(1)
         {floorAccess.can('floor','sections')&&<button type="button" aria-expanded={floorView==='sections'} onClick={()=>setFloorView(floorView==='sections'?'map':'sections')}>Sections ▾</button>}
         <button type="button" disabled={saving||activeShift?.status==='open'} onClick={()=>{setError('');setShowShiftPanel(true)}}>{activeShift?.status==='open'?'Shift open':'Open shift'}</button>
         <WalkinPanel locationId={locationId} refreshKey={walkinRefresh} onSeat={row=>{setSeatReservationId('');setFloorView('map');setPendingWalkin(row);setGuestName(row.guest_name);setGuestPhone(row.phone);setGuestEmail(row.email);setPartySize(row.party_size);setSelectedTableIds([]);setShowSeatPanel(true)}} />
+        <button type="button" aria-expanded={serviceTool==='forms'} onClick={()=>setServiceTool(serviceTool==='forms'?null:'forms')}>Guest forms</button>
+        <button type="button" aria-expanded={serviceTool==='activity'} onClick={()=>setServiceTool(serviceTool==='activity'?null:'activity')}>Activity log</button>
         <button type="button" aria-expanded={floorView==='overview'} onClick={()=>setFloorView(floorView==='overview'?'map':'overview')}>Schedule & covers</button>
 
         <button type="button" disabled={!activeShiftId} aria-expanded={showRotationPanel} onClick={()=>setShowRotationPanel(v=>!v)}>Rotation & seating ▾</button>
@@ -1847,6 +1851,11 @@ const [partySize, setPartySize] = useState(1)
 
         {arrangeMode&&<button type="button" onClick={()=>setArrangeMode(false)}>Done arranging</button>}
       </nav>
+      {serviceTool && <FloorFloatingPanel key={serviceTool} title={serviceTool==='forms'?'Guest forms':'Floor activity log'} open onClose={()=>setServiceTool(null)}>
+        {serviceTool==='forms'
+          ? <FloorGuestForms key={locationId} location={locationId} onAddReservation={()=>{setServiceTool(null);setManualReservation(true)}}/>
+          : <FloorActivityLog key={locationId} location={locationId}/>}
+      </FloorFloatingPanel>}
       <FloorFloatingPanel wide title="Schedule & covers" open={floorView==='overview'} onClose={()=>setFloorView('map')}>
       <div className="floor-top-status"><AccessSection page="floor" section="schedule"><FloorScheduleBox compact location={locationId} date={activeShift?.shift_date??serviceDay()}/></AccessSection><LiveSeatingFinder location={locationId} canSeat={!saving&&activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onShow={ids=>{setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);setFloorView('map')}} onSeat={(ids,party)=>{if(activeShift?.status!=='open'||activeShift.shift_date!==reservationToday()){setError('Open today’s shift before seating.');return}if((pendingWalkin||seatReservationId||guestName||guestPhone||guestEmail)&&!window.confirm('Replace the current seating draft with this new party?'))return;setPendingWalkin(null);setSeatReservationId('');setGuestName('');setGuestPhone('');setGuestEmail('');setPartySize(party);setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);const servers=[...new Set(ids.map(id=>assignments.find(a=>a.table_id===id)?.server_id).filter(Boolean))];setSeatServerId(servers.length===1?servers[0]??'':'');setFloorView('map');setShowReservationsPanel(false);setShowSeatPanel(true)}}/></div>
         <ServerWorkload servers={rotationServers} parties={activeSessions} name={memberName}/>
