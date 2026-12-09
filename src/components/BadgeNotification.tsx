@@ -1,5 +1,5 @@
 import type {GenmojiImage} from '../lib/genmoji'
-import type {ReactNode} from 'react'
+import {useEffect,useId,useRef,type ReactNode} from 'react'
 import {celebrationStyles, missedStyles, type BadgeNotificationChoices} from '../lib/badgeNotificationStyles'
 import {QuestBadgeMark} from './QuestBadgeDesigner'
 import './ProfileBadges.css'
@@ -7,13 +7,30 @@ import './ProfileBadges.css'
 export function BadgeNotification({icon,title,detail,children,preview=false}:{
   icon:ReactNode;title:string;detail:ReactNode;children?:ReactNode;preview?:boolean
 }) {
-  return <aside className={'badge-celebration'+(preview?' badge-celebration-preview':'')} aria-label={preview?'Notification preview':title}>
-    <div role={preview?undefined:'status'}>
-      <strong><span aria-hidden="true">{icon}</span> {title}</strong>
-      <div>{detail}</div>
+  const dialog=useRef<HTMLDialogElement>(null)
+  const titleId=useId()
+  const detailId=useId()
+  useEffect(()=>{
+    const popup=dialog.current
+    if(!popup)return
+    popup.showModal()
+    return ()=>popup.close()
+  },[])
+
+  const content=<>
+    <div>
+      <strong id={titleId}><span aria-hidden="true">{icon}</span> {title}</strong>
+      <div id={detailId}>{detail}</div>
     </div>
-    {children}
-  </aside>
+    <div className="badge-notification-actions">{children}</div>
+  </>
+  return preview
+    ? <aside className="badge-celebration badge-celebration-preview" aria-label="Notification preview">{content}</aside>
+    : <dialog ref={dialog} className="badge-celebration badge-notification-dialog" aria-labelledby={titleId}
+        aria-describedby={detailId} onCancel={event=>{
+          event.preventDefault()
+          dialog.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.click()
+        }}>{content}</dialog>
 }
 
 export type CelebratedBadge = {key:string;label:string;count:number;design:unknown}

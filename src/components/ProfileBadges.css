@@ -9,11 +9,6 @@
 .profile-badge-preview .quest-badge-mark { flex: none; width: 1.4rem; height: 1.4rem; font-size: .8rem; }
 
 .badge-celebration {
-  position: fixed;
-  z-index: 90;
-  inset-inline-end: .75rem;
-  inset-block-end: calc(6rem + env(safe-area-inset-bottom, 0px));
-  width: min(21rem, calc(100% - 1.5rem));
   padding: .85rem;
   border: 1px solid var(--app-border);
   border-radius: 14px;
@@ -27,6 +22,39 @@
   box-sizing: border-box;
 }
 .badge-celebration > div { flex-basis: 100%; }
+
+.badge-notification-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(32rem, calc(100% - 2rem));
+  height: fit-content;
+  max-height: min(36rem, calc(100dvh - 3rem));
+  overflow: auto;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border-radius: 20px;
+  text-align: center;
+  font-size: 1.125rem;
+  gap: 1.25rem;
+}
+.badge-notification-dialog:not([open]) { display: none; }
+.badge-notification-dialog::backdrop { background: rgb(0 0 0 / 48%); }
+.badge-notification-dialog strong {
+  display: block;
+  font-size: clamp(1.6rem, 6vw, 2.2rem);
+  line-height: 1.15;
+  margin-bottom: .75rem;
+}
+.badge-notification-dialog .badge-celebration-awards { justify-content: center; }
+.badge-notification-dialog .badge-notification-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: .75rem;
+}
+.badge-notification-dialog button { min-height: 44px; }
+.badge-notification-actions:empty { display: none; }
 
 .badge-celebration-preview {
   position: static;
