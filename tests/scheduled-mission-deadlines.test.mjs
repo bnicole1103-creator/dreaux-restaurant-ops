@@ -65,5 +65,41 @@ try{
  assert.equal((await get('tasks')).find(x=>x.user_id===overdue).missed_deadline,false)
  await actor(upcoming)
  await assert.rejects(send([overdue]),/Management access/)
+ await db.exec(`
+  create schema staff_ops_private;
+  create function closeout_is_member(uuid) returns boolean language sql as $$ select $1='${location}'::uuid $$;
+  create function shift_quest_private.roster(uuid,date) returns table(user_id uuid) language sql as $$select user_id from public.shifts$$;
+  create function shift_quest_private.quiz_required(uuid,date,uuid) returns boolean language sql as $$select true$$;
+  create function staff_ops_private.cutoff(date) returns timestamptz language sql as
+   $$select (($1+1)+time '04:00') at time zone 'America/Chicago'$$;
+  create function staff_ops_private.disposal_completed(uuid,date,uuid) returns boolean language sql as $$select $3='${upcoming}'::uuid$$;
+  alter table shifts add column id uuid,add column location_id uuid,add column shift_date date,add column position text;
+  update shifts set id=user_id,location_id='${location}',shift_date=${day},position=case when user_id='${upcoming}' then 'Manager' else 'Server' end;
+  create or replace function crew_ops_private.day_rows(uuid,date) returns jsonb language sql stable as $$
+   select jsonb_agg(jsonb_build_object('user_id',user_id,'start',start_at,'role',position,'requires_closeout',true)) from public.shifts $$;
+  create table daily_closeouts(location_id uuid,closeout_date date,user_id uuid,status text,deleted_at timestamptz);
+  create table mod_closeouts(shift_id uuid,location_id uuid,submitted_by uuid);
+  create table disposal_requirements(location_id uuid,business_date date,user_id uuid,active boolean);
+  create table restaurant_daily_challenges(id uuid,location_id uuid,game_id text,archived_at timestamptz,ends_at timestamptz);
+  insert into daily_closeouts values ('${location}',${day},'${overdue}','submitted',null);
+  insert into mod_closeouts values ('${upcoming}','${location}','${upcoming}');
+  insert into disposal_requirements values ('${location}',${day},'${upcoming}',true);
+ `)
+ await db.exec(readFileSync('supabase/migrations/20261209234500_shift_challenge_tile_deadlines.sql','utf8'))
+ const context=async()=>(await db.query(`select shift_quest_context($1,${day}) as result`,[location])).rows[0].result
+ const managerContext=await context()
+ assert.deepEqual(managerContext.manager_closeout,{required:true,done:true})
+ assert.deepEqual(managerContext.staff_closeout,{required:false,done:false})
+ assert.deepEqual(managerContext.disposal,{required:true,done:true})
+ const managerDeadline=(await db.query(`select start_at+interval '60 minutes' as due from shifts where user_id=$1`,[upcoming])).rows[0].due
+ assert.equal(Date.parse(managerContext.start_work_due),managerDeadline.getTime())
+ await actor(overdue)
+ const staffContext=await context()
+ assert.deepEqual(staffContext.staff_closeout,{required:true,done:true})
+ assert.deepEqual(staffContext.manager_closeout,{required:false,done:false})
+ assert.deepEqual(staffContext.disposal,{required:false,done:false})
+ const nextTask=(await db.query(`select least(due_at,staff_ops_private.cutoff(${day})) as due from staff_task_runs where id=$1`,[upcoming])).rows[0].due
+ assert.equal(Date.parse(staffContext.tasks_due),nextTask.getTime())
+ await assert.rejects(db.query(`select shift_quest_context($1,${day})`,[manager]),/Location access required/)
  console.log('Scheduled deadlines, explicit task due times, late quiz submissions, eligibility and notice deduplication passed.')
 }finally{await db.close()}
