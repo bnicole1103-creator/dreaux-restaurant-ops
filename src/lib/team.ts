@@ -16,6 +16,7 @@ export type TeamMember = {
 
 export async function loadLocationTeam(
   locationId: string,
+  signal=AbortSignal.timeout(12000),
 ): Promise<TeamMember[]> {
   const { data, error } = await supabase
     .from('location_memberships')
@@ -33,6 +34,7 @@ export async function loadLocationTeam(
     .eq('location_id', locationId)
     .eq('status', 'active')
     .order('role')
+    .abortSignal(signal)
 
   if (error) throw error
 

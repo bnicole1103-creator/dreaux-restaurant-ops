@@ -307,6 +307,8 @@ const [partySize, setPartySize] = useState(1)
   const [scheduleEditRequest,setScheduleEditRequest]=useState<SectionEditRequest|undefined>()
 
   const [loading, setLoading] = useState(true)
+  const [loadAttempt,setLoadAttempt]=useState(0)
+  const [floorLoadError,setFloorLoadError]=useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -316,17 +318,19 @@ const [partySize, setPartySize] = useState(1)
   const floorCanvasRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
+    const controller=new AbortController()
+    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])
+    setLoading(true)
+    setFloorLoadError('')
     async function loadFloor() {
       try {
         const tenant = await loadTenantData()
+        if(controller.signal.aborted)return
         const location = tenant.locations[0]
 
         if (!location) {
           throw new Error('No active location was found.')
         }
-
-        setOrganizationId(tenant.organization.id)
-        setLocationId(location.id)
 
         const [
           roomResult,
@@ -341,7 +345,7 @@ const [partySize, setPartySize] = useState(1)
             )
             .eq('location_id', location.id)
             .eq('is_active', true)
-            .order('display_order'),
+            .order('display_order').abortSignal(signal),
 
           supabase
             .from('floor_tables')
@@ -358,13 +362,14 @@ const [partySize, setPartySize] = useState(1)
               height
             `)
             .eq('location_id', location.id)
-            .eq('is_active', true),
+            .eq('is_active', true).abortSignal(signal),
 
-          loadLocationTeam(location.id),
+          loadLocationTeam(location.id,signal),
 
-          loadFloorShifts(location.id),
+          loadFloorShifts(location.id,signal),
         ])
 
+        if(controller.signal.aborted)return
         if (roomResult.error) throw roomResult.error
         if (tableResult.error) throw tableResult.error
 
@@ -374,6 +379,8 @@ const [partySize, setPartySize] = useState(1)
         const nextRooms = [...defaultRooms].sort((a,b)=>{const ai=savedOrder.indexOf(a.id),bi=savedOrder.indexOf(b.id);return (ai<0?999:ai)-(bi<0?999:bi)})
         const nextShifts = shiftResult ?? []
 
+        setOrganizationId(tenant.organization.id)
+        setLocationId(location.id)
         setRooms(nextRooms)
 
         setTables(
@@ -386,19 +393,21 @@ const [partySize, setPartySize] = useState(1)
         setActiveRoomId(nextRooms[0]?.id ?? '')
         setActiveShiftId(nextShifts[0]?.id ?? '')
       } catch (caughtError) {
-        setError(
+        if(controller.signal.aborted)return
+        setFloorLoadError(
           String(
-            (caughtError as { message?: string })?.message
+            (signal.aborted?'The floor took too long to load.':(caughtError as {message?:string})?.message)
             || 'Unable to load the floor.'
           ),
         )
       } finally {
-        setLoading(false)
+        if(!controller.signal.aborted)setLoading(false)
       }
     }
 
-    loadFloor()
-  }, [])
+    void loadFloor()
+    return ()=>controller.abort()
+  }, [loadAttempt])
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -427,9 +436,9 @@ const [partySize, setPartySize] = useState(1)
     }
   }, [activeShiftId, locationId])
 
-  async function loadFloorShifts(loc: string): Promise<Shift[]> {
+  async function loadFloorShifts(loc: string,signal=AbortSignal.timeout(12000)): Promise<Shift[]> {
     const date=serviceDay()
-    const r=await supabase.from('shifts').select('id,organization_id,location_id,shift_date,shift_name,status').eq('location_id',loc).eq('shift_date',date).in('status',['scheduled','open','closed']).order('created_at')
+    const r=await supabase.from('shifts').select('id,organization_id,location_id,shift_date,shift_name,status').eq('location_id',loc).eq('shift_date',date).in('status',['scheduled','open','closed']).order('created_at').abortSignal(signal)
     if(r.error)throw r.error
     return ((r.data ?? []) as Shift[]).sort((a,b)=>({open:0,scheduled:1,closed:2,cancelled:3}[a.status]-{open:0,scheduled:1,closed:2,cancelled:3}[b.status]))
   }
@@ -1778,6 +1787,10 @@ const [partySize, setPartySize] = useState(1)
       </ScreenText></div>
     )
   }
+  if(floorLoadError)return <section className="page" role="alert">
+    <h1>Couldn’t open the floor</h1><p>{floorLoadError}</p>
+    <button type="button" onClick={()=>setLoadAttempt(value=>value+1)}>Retry floor</button>
+  </section>
   async function loadFloorTablesForCorrection(){const r=await supabase.from('floor_tables').select('*').eq('location_id',locationId).eq('is_active',true);if(r.error){setError(r.error.message);return}setTables(r.data as typeof tables)}
   async function handleSeatGuests() {
     if (selectedTableIds.length === 0 || activeShift?.status!=='open') {
