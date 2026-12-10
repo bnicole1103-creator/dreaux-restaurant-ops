@@ -229,12 +229,15 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
   const awardKeys=new Set(badgeData?.awards.map(award=>award.mission_key))
   const scheduled=eligibility==='scheduled'
   const enabled = shiftQuestMissions.filter(mission => scheduled&&allowed[mission.key])
-  const displayed=compact?enabled:shiftQuestMissions.filter(mission=>enabled.includes(mission)||(mission.key==='sales'&&(salesTools||salesSetup)))
+  const displayed=shiftQuestMissions.filter(mission=>
+    mission.key==='sales'?salesTools||salesSetup:allowed[mission.key])
+  const offShift=eligibility==='off'
+  const practiceGames=offShift&&access.can('training')
   const forms=[
     {key:'staff-closeout',label:'Submit closeout',path:'/closeout/staff',icon:ReceiptText,form:context?.staff_closeout,allowed:access.can('closeout','staff')},
     {key:'manager-closeout',label:'Submit manager closeout',path:'/closeout/manager?date='+day,icon:ReceiptText,form:context?.manager_closeout,allowed:teamTarget&&access.can('closeout','manager')},
     {key:'disposal',label:'Submit disposal form',path:'/inventory?from=shift-challenge',icon:Trash2,form:context?.disposal,allowed:access.can('inventory','disposal')},
-  ].filter(entry=>scheduled&&entry.allowed&&entry.form?.required)
+  ].filter(entry=>entry.allowed&&(scheduled&&entry.form?.required||offShift&&entry.key!=='manager-closeout'))
   const endedChallenge=context?.ended_challenge
   const endedDeadline=endedChallenge&&allowedGames.split(',').includes(endedChallenge.game_id)?endedChallenge.ends_at:null
   const deadlines={
@@ -278,28 +281,32 @@ export function CrewShiftQuest({ location, user, canShare, onShare, badge, compa
     {!compact&&(displayed.length>0||forms.length>0)&&<ul className="shift-mission-tiles">
       {displayed.map(({key,label,icon:Icon,path})=>{
         const progress=key==='sales'&&teamTarget?undefined:data?.[key]
+        const detail=key==='sales'&&teamTarget?'Open calculator':
+          offShift&&key!=='sales'?(key==='challenge'?(practiceGames?'Practice games':'Available on a scheduled shift'):'Open '+label.toLowerCase()):
+          progress?.detail??(key==='sales'?'Open calculator':eligibility==='unavailable'?'Progress unavailable':'Checking…')
+        const missionDetail=key==='challenge'&&progress?.state==='unassigned'&&endedDeadline?'Challenge ended':detail
         const missionBadge=badgeData?.missions.find(mission=>mission.mission_key===key)
         const tile=<><Icon size={19} aria-hidden="true"/>
           <span><strong>{missionBadge?.label??label}</strong>
           {key==='sales'&&displayTarget!==null&&<small>{salesMoney(displayTarget)} {teamTarget?'team target':'assigned'}</small>}
           {key==='sales'&&teamTarget&&displayTarget===null&&!loading&&<small>Team target unavailable for this day</small>}
-          <small>{key==='sales'&&teamTarget?'Open calculator':(key==='challenge'&&progress?.state==='unassigned'&&endedDeadline?'Challenge ended':progress?.detail)??(key==='sales'&&(!scheduled||!sales)?'Open calculator':'Checking…')}</small>
+          <small>{missionDetail}</small>
           {(progress?.state==='open'||progress?.state==='complete'||key==='sales'&&displayTarget!==null||key==='challenge'&&!!endedDeadline)&&
             <Deadline value={deadlines[key]} day={day}/>}
           {key==='challenge'&&challenge?.focus&&<small>{challenge.focus}</small>}
           {progress?.state==='complete'&&<small>✓ Complete{missionBadge&&<> · <QuestBadgeMark design={missionBadge.badge}/> {missionBadge.badge.title}</>}</small>}</span>
         </>
         return <li key={key} data-state={progress?.state}>
-          {key==='challenge'?<button type="button" disabled={!challenge}
+          {key==='challenge'?practiceGames?<Link to="/training/games">{tile}</Link>:<button type="button" disabled={!challenge}
             onClick={()=>challenge&&setGame(challenge.game_id)}>{tile}</button>
           :path?<Link to={progress?.destination??(key==='quiz'?path+'?date='+day:path)}>{tile}</Link>:tile}
         </li>
       })}
-      {forms.map(({key,label,path,icon:Icon,form})=><li key={key} data-state={form?.done?'complete':'open'}>
+      {forms.map(({key,label,path,icon:Icon,form})=><li key={key} data-state={form?.done?'complete':form?.required?'open':undefined}>
         <Link to={path}>
           <Icon size={19} aria-hidden="true"/>
-          <span><strong>{label}</strong><Deadline value={context?.service_cutoff} day={day}/>
-            <small>{form?.done?'✓ Submitted':'Required for this shift'}</small></span>
+          <span><strong>{label}</strong>{form?.required&&<Deadline value={context?.service_cutoff} day={day}/>}
+            <small>{form?.done?'✓ Submitted':form?.required?'Required for this shift':'Open form'}</small></span>
         </Link>
       </li>)}
     </ul>}
