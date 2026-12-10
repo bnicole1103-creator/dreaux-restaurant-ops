@@ -6,7 +6,13 @@
 .profile-badge-preview > a { font-weight: 700; color: inherit; }
 .profile-badge-preview ul { list-style: none; margin: .35rem 0 0; padding: 0; display: grid; gap: .25rem; }
 .profile-badge-preview li { display: flex; align-items: center; gap: .35rem; }
-.profile-badge-preview .quest-badge-mark { flex: none; width: 1.4rem; height: 1.4rem; font-size: .8rem; }
+.profile-badge-preview .quest-badge-mark {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  overflow: hidden;
+  font-size: .8rem;
+}
 
 .badge-celebration {
   padding: .85rem;
