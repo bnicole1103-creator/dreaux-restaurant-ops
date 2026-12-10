@@ -15,3 +15,10 @@
 }
 .official-work-choices label { display: flex; flex-direction: row; gap: .35rem; align-items: center; }
 .official-work-choices input { width: auto; }
+.official-calendar-editor { border: 1px solid var(--border, #cbbcae); border-radius: .65rem; padding: .8rem; margin-block: .8rem; }
+.official-week-actions { align-items: end; }
+.schedule-employee-list > ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; }
+.schedule-badge-preview { position: relative; }
+.schedule-badge-popover { position: absolute; z-index: 3; min-width: 10rem; max-width: 14rem; inset-inline-start: 0; top: 100%; border: 1px solid #cbbcae; border-radius: .5rem; background: #fff8ef; color: #442e1c; padding: .6rem; box-shadow: 0 .25rem .65rem #442e1c22; }
+.schedule-badge-popover span { display: block; }
+.schedule-badge-popover ul { padding-inline-start: 1.1rem; margin-block: .25rem; }
