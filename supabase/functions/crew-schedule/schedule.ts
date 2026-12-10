@@ -17,10 +17,13 @@ export function scheduleRows(shifts:Row[],users:Row[],roles:Row[],location:strin
  .map(s=>({id:String(s.id),employee_key:s.user_id==null?'':String(s.user_id),assigned:s.user_id!=null&&!s.open&&!s.unassigned,name:people.get(String(s.user_id))||(s.open||s.unassigned?'Open shift':'Team member'),role:jobs.get(String(s.role_id))||'Shift',station:String(s.station_name||''),start:String(s.start),end:String(s.end),close:!!s.close,business_decline:!!s.business_decline})).sort((a,b)=>a.start.localeCompare(b.start)||a.name.localeCompare(b.name))
 }
 export async function listAll(company:string,resource:string,params:Record<string,string>,token:string,fetcher:typeof fetch=fetch){
+ return list7shifts(`/v2/company/${company}/${resource}`,params,token,fetcher)
+}
+export async function list7shifts(path:string,params:Record<string,string>,token:string,fetcher:typeof fetch=fetch){
  const deadline=Date.now()+25000;const rows:Row[]=[];let cursor:string|null=null;const seen=new Set<string>()
  for(let page=0;page<50;page++){
   if(Date.now()>=deadline)throw Error('7shifts sync timed out. Please try again.');
-  const url=new URL(`https://api.7shifts.com/v2/company/${company}/${resource}`)
+  const url=new URL(path,'https://api.7shifts.com')
   Object.entries({...params,limit:'100',...(cursor?{cursor}:{})}).forEach(([k,v])=>url.searchParams.set(k,v))
   const res=await fetcher(url,{headers:{Authorization:`Bearer ${token}`,'x-api-version':'2022-05-01',accept:'application/json'},signal:AbortSignal.timeout(Math.max(1,Math.min(12000,deadline-Date.now())))})
   if(!res.ok)throw Error(`7shifts request failed (${res.status}). Check token access, plan, and company/location IDs.`)

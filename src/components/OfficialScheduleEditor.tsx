@@ -8,10 +8,11 @@ import {TimeInput12} from './TimeInput12'
 import {WorkingPositionSelect} from './WorkingPositionSelect'
 import {ScheduleBadgePreview} from './ScheduleBadgePreview'
 import type {DraftCalendarShifts} from './StaffScheduleCalendar'
+import {ScheduleAvailabilityPanel,scheduleWarnings,useScheduleAvailability} from './ScheduleAvailabilityPanel'
 import './OfficialScheduleEditor.css'
 
 type Shift = {
- id:string; user_id:string|null; role:string; station?:string; start?:string; end?:string;
+ id:string; user_id:string|null; role:string; station?:string; name?:string; close?:boolean; business_decline?:boolean; start?:string; end?:string;
  start_time?:string; end_time?:string; requires_closeout?:boolean;
  requires_quiz?:boolean; requires_disposal?:boolean; requires_tasks?:boolean;
 }
@@ -44,12 +45,14 @@ function repeatShift(shift:Shift,activeEmployees:Set<string>):Shift{
   user_id:shift.user_id&&activeEmployees.has(shift.user_id)?shift.user_id:null}
 }
 
-export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished,onDraft}:{
- location:string;date:string;refresh:number;onBusy:(busy:boolean)=>void;onPublished:()=>void;onDraft:(draft:DraftCalendarShifts)=>void
+export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished,onDraft,selectedShift}:{
+ location:string;date:string;refresh:number;onBusy:(busy:boolean)=>void;onPublished:()=>void;onDraft:(draft:DraftCalendarShifts)=>void;selectedShift:{day:string;id:string}|null
 }){
  const weekStart=sundayWeekDays(date)[0]
  const [week,setWeek]=useState<Week>()
  const selected=date
+ const availability=useScheduleAvailability(location,weekStart)
+ const activeShift=useRef<HTMLFieldSetElement>(null)
  const [saved,setSaved]=useState<Saved>(emptyDraft)
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
@@ -72,11 +75,22 @@ export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished
  useEffect(()=>{
   if(!week)return
   const names=new Map(week.employees.map(employee=>[employee.id,employee.name]))
-  onDraft(Object.fromEntries(Object.entries(saved.draft).map(([day,draft])=>[day,draft.rows.map(shift=>({
-   id:shift.id,name:names.get(shift.user_id??'')??'Unassigned',role:shift.role,
-   time:displayTime(shift.start_time??timeOf(shift.start))+' – '+displayTime(shift.end_time??timeOf(shift.end)),
-  }))])))
- },[onDraft,saved.draft,week])
+  onDraft(Object.fromEntries(week.days.map(day=>{
+   const draft=saved.draft[day.day]
+   return [day.day,{edited:!!draft,open:day.open,rows:(draft?.rows??day.rows).map(shift=>{
+    const start=shift.start_time??timeOf(shift.start),end=shift.end_time??timeOf(shift.end)
+    return {id:shift.id,name:names.get(shift.user_id??'')||(draft?'Unassigned':shift.name||'Unassigned'),role:shift.role,
+     time:displayTime(start)+' – '+(shift.end_time==null&&shift.close?'Close':shift.end_time==null&&shift.business_decline?'Business decline':displayTime(end)),
+     warnings:scheduleWarnings(availability.data?.employees[shift.user_id??''],day.day,start,end)}
+   })}]
+  })))
+ },[onDraft,saved.draft,week,availability.data])
+
+ useEffect(()=>{
+  if(selectedShift?.day!==date||!activeShift.current)return
+  activeShift.current.scrollIntoView({block:'nearest'})
+  activeShift.current.focus({preventScroll:true})
+ },[date,selectedShift,week])
 
  useEffect(()=>{
   const controller=new AbortController()
@@ -138,7 +152,7 @@ export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished
  }
  function repeatDays(from:string,wholeWeek:boolean){
   if(!week||!validDay(from))return
-  if(!window.confirm(wholeWeek?'Replace this week’s editable days with shifts from last week?':'Replace the selected day’s shifts with shifts from '+dateLabel(from,true)+'?'))return
+  if(!window.confirm(wholeWeek?'Paste last week’s saved days over matching editable days in this draft?':'Replace the selected day’s shifts with shifts from '+dateLabel(from,true)+'?'))return
   void withEditorAction(async()=>{
    const previous=await readWeek(sundayWeekDays(from)[0])
    const employees=new Set(week.employees.map(employee=>employee.id))
@@ -146,10 +160,11 @@ export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished
    for(const [index,target] of week.days.entries()){
     if(!target.open||(!wholeWeek&&target.day!==selected))continue
     const source=wholeWeek?previous.days[index]:previous.days.find(item=>item.day===from)
-    if(!source)continue
+    if(!source||(wholeWeek&&!source.published&&!source.rows.length))continue
     const sourceRows=(sundayWeekDays(from)[0]===weekStart?saved.draft[source.day]?.rows:undefined)??source.rows
     additions[target.day]={snapshot:saved.draft[target.day]?.snapshot??target.rows,rows:sourceRows.map(shift=>repeatShift(shift,employees))}
    }
+   if(!Object.keys(additions).length){setNotice('No saved shifts were found to paste.');return}
    setSaved(current=>({requestId:'',draft:{...current.draft,...additions}}))
    setNotice(wholeWeek?'Last week copied to this draft.':'Shifts copied to this day’s draft.')
   })
@@ -226,12 +241,13 @@ export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished
   {week&&<fieldset className="official-week-editor" disabled={busy||!recovery.ready}>
    <legend>Shift assignments</legend>
    <div className="official-week-actions">
-    <button type="button" disabled={!week.days.some(item=>item.open)} onClick={()=>repeatDays(addDays(weekStart,-7),true)}>Repeat last week</button>
+    <button type="button" disabled={!week.days.some(item=>item.open)} onClick={()=>repeatDays(addDays(weekStart,-7),true)}>Paste last week</button>
     {day?.open&&<>
      <label>Copy shifts from <input type="date" value={sourceDay} onChange={event=>setSourceDay(event.target.value)}/></label>
      <button type="button" disabled={!validDay(sourceDay)||sourceDay===selected} onClick={()=>repeatDays(sourceDay,false)}>Repeat day</button>
     </>}
    </div>
+   <ScheduleAvailabilityPanel source={availability} employees={week.employees} date={date}/>
    {day&&!day.open&&<p>This service day is closed for schedule edits.</p>}
    {day?.open&&<>
     {presets.length>0&&<div className="official-week-actions">
@@ -251,7 +267,9 @@ export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished
      {week.days.filter(item=>item.open&&item.day!==selected).map(item=><option key={item.day} value={item.day}>{dateLabel(item.day,true)}</option>)}
     </select></label>}
     {!rows.length&&<p>No shifts on this day.</p>}
-    {rows.map((shift,index)=><fieldset className="official-shift-row" key={shift.id}>
+    {rows.map((shift,index)=><fieldset className="official-shift-row" key={shift.id} tabIndex={-1}
+     ref={selectedShift?.day===date&&selectedShift.id===shift.id?activeShift:undefined}
+     data-selected={selectedShift?.day===date&&selectedShift.id===shift.id}>
      <legend>Shift {index+1}</legend>
      <div className="official-shift-fields">
       <label>Employee<select value={shift.user_id??''} disabled={!!day.rows.find(row=>row.id===shift.id)?.user_id}
@@ -263,6 +281,9 @@ export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished
       <label>Start<TimeInput12 value={shift.start_time??timeOf(shift.start)} required onChange={event=>updateTime(shift,{start_time:event.target.value})}/></label>
       <label>End<TimeInput12 value={shift.end_time??timeOf(shift.end)} required onChange={event=>updateTime(shift,{end_time:event.target.value})}/></label>
      </div>
+     {scheduleWarnings(availability.data?.employees[shift.user_id??''],date,
+      shift.start_time??timeOf(shift.start),shift.end_time??timeOf(shift.end))
+      .map(warning=><p key={warning} className="schedule-shift-warning">{warning}</p>)}
      <div className="official-work-choices">
       {workChoices.map(([key,label])=><label key={key}><input type="checkbox"
        checked={shift[key]??requiredWorkDefaults(shift.role)[key]}

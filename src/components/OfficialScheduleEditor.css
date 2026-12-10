@@ -22,3 +22,10 @@
 .schedule-badge-popover { position: absolute; z-index: 3; min-width: 10rem; max-width: 14rem; inset-inline-start: 0; top: 100%; border: 1px solid #cbbcae; border-radius: .5rem; background: #fff8ef; color: #442e1c; padding: .6rem; box-shadow: 0 .25rem .65rem #442e1c22; }
 .schedule-badge-popover span { display: block; }
 .schedule-badge-popover ul { padding-inline-start: 1.1rem; margin-block: .25rem; }
+
+.official-shift-row[data-selected=true] { outline: 2px solid currentColor; outline-offset: 2px; }
+.schedule-availability-panel { margin-block: .75rem; }
+.schedule-availability-people { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap: .45rem; padding: 0; list-style: none; }
+.schedule-availability-people li { border: 1px solid var(--border,#cbbcae); border-radius: .4rem; padding: .45rem; }
+.schedule-availability-people small { display: block; }
+.schedule-shift-warning { margin-block: .35rem; font-weight: 650; }
