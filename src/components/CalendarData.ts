@@ -1,3 +1,4 @@
+import {refreshImportedSchedule} from '../lib/officialSchedule'
 import {useReservationRevision} from '../lib/reservationSync'
 import type { CalendarLook } from '../lib/calendarLook'
 import type { CalendarAudience } from '../lib/calendarAudience'
@@ -15,7 +16,8 @@ export function useCalendarData(location:string,from:string,to:string){
   async function load(){if(running)return;running=true;setLoading(true)
    try{const first=await supabase.rpc('calendar_read',{p_location_id:location,p_from:from,p_to:to});if(first.error)throw first.error;if(live){setData(first.data);setError('')}
     const preview=new URLSearchParams(window.location.search);if(preview.has('staff-preview')||preview.has('wording-preview'))return
-    const sync=await supabase.functions.invoke('calendar-schedule',{body:{location_id:location,from,to}})
+    const sync=await refreshImportedSchedule('calendar-schedule',{location_id:location,from,to})
+    if(!sync)return
     if(live)setScheduleError(sync.error?'Could not refresh 7shifts. Showing saved schedules.':sync.data?.error??'')
     const next=await supabase.rpc('calendar_read',{p_location_id:location,p_from:from,p_to:to});if(next.error)throw next.error;if(live)setData(next.data)
    }catch(e){if(live)setError(String((e as {message?:string}).message??e))}finally{running=false;if(live)setLoading(false)}
