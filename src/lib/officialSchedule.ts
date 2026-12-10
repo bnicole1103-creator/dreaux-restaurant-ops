@@ -2,7 +2,7 @@ import {supabase} from './supabase'
 
 const modes=new Map<string,{expires:number;result:Promise<boolean>}>()
 
-export function officialScheduleEnabled(location:string){
+export function scheduleImportsPaused(location:string){
  const cached=modes.get(location)
  if(cached&&Date.now()<cached.expires)return cached.result
  const result=Promise.resolve(supabase.rpc('official_schedule_enabled',{p_location_id:location})
@@ -16,13 +16,13 @@ export function officialScheduleEnabled(location:string){
  return result
 }
 
-export function scheduleBecameOfficial(location:string){
- modes.set(location,{expires:Date.now()+30000,result:Promise.resolve(true)})
+export function cacheScheduleImportsPaused(location:string,paused:boolean){
+ modes.set(location,{expires:Date.now()+30000,result:Promise.resolve(paused)})
 }
 
 export async function refreshImportedSchedule(
  service:'crew-schedule'|'calendar-schedule',body:{location_id:string;from:string;to:string},signal?:AbortSignal,
 ){
- if(await officialScheduleEnabled(body.location_id)||signal?.aborted)return null
+ if(await scheduleImportsPaused(body.location_id)||signal?.aborted)return null
  return supabase.functions.invoke(service,{body,signal})
 }
