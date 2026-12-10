@@ -2,7 +2,7 @@ import {useId,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 
 type Badge={badge_key:string;label:string;earned:number}
-type Performance={badges:Badge[];missed_notices:Record<string,number>}
+type Performance={badges:Badge[];missed_notices:Record<string,number>;manager_reviews?:{count:number;total:number|null;possible:number}}
 const noticeTypes=[
  ['preshift','Pre-shift'],['quiz','Quiz'],['tasks','Task list'],['sales','Sales target'],['challenge','Challenge'],
 ] as const
@@ -35,6 +35,10 @@ export function ScheduleBadgePreview({location,employee}:{location:string;employ
    onKeyDown={event=>{if(event.key==='Escape')setOpen(false)}}>{employee.name}</button>
   {open&&<div className="schedule-badge-popover" id={id} role="status">
    {failed?<span>Performance preview unavailable.</span>:!performance?<span>Loading…</span>:<>
+    <strong>Manager review total</strong>
+    <span>{performance.manager_reviews?.count
+     ?performance.manager_reviews.total+' / '+performance.manager_reviews.possible+' · '+performance.manager_reviews.count+' '+(performance.manager_reviews.count===1?'review':'reviews')
+     :'No manager reviews yet'}</span>
     <strong>Badges earned</strong>
     {performance.badges.length===0?<span>No badges earned yet.</span>:
      <ul>{performance.badges.slice(0,5).map(badge=><li key={badge.badge_key}>{badge.label} ×{badge.earned}</li>)}</ul>}

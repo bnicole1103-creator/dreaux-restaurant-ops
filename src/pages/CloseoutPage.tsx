@@ -1039,6 +1039,8 @@ const [registerVerifiedBy, setRegisterVerifiedBy] =
 
       draftSaved.current=true
       try{sessionStorage.removeItem(draftContext.current)}catch{}
+      window.dispatchEvent(new Event('closeout-saved'))
+      window.dispatchEvent(new Event('monthly-sales-changed'))
       setDraftStatus('Closeout submitted. Draft cleared.')
       setIssues([])
       setSubmittedReceiptKey(closeout.id)
