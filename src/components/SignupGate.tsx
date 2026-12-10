@@ -45,7 +45,7 @@ export function SignupGate({userId, children}: PropsWithChildren<{userId: string
   checking.current=true
   setBusy(true);setError('')
   try {
-   let result=await supabase.rpc('staff_signup_status')
+   let result=await supabase.rpc('staff_signup_status').abortSignal(AbortSignal.timeout(12000))
    if(result.error) throw result.error
    let next=result.data as Status
    setStatus(next)
@@ -56,7 +56,7 @@ export function SignupGate({userId, children}: PropsWithChildren<{userId: string
     if(token) {
      const request=await supabase.rpc('staff_signup_request',{p_token:token})
      if(request.error) throw request.error
-     result=await supabase.rpc('staff_signup_status')
+     result=await supabase.rpc('staff_signup_status').abortSignal(AbortSignal.timeout(12000))
      if(result.error) throw result.error
      next=result.data as Status
     }

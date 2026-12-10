@@ -11,7 +11,7 @@ import { PageWord } from "./PageDesign"
 import { ScreenText } from "./ScreenText"
 import { AppearanceHeader } from './AppearanceHeader'
 import '../pages/WarmTheme.css'
-import { Suspense, useEffect, useRef, useState, type PropsWithChildren } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react'
 import { useLocation } from 'react-router-dom'
 import {AppStickerDecorations} from './StickerDecorations'
 import { PageRecovery } from './PageRecovery'
@@ -41,6 +41,7 @@ import { supabase } from '../lib/supabase'
 
 type Props = PropsWithChildren<{
   session: Session
+  preloadPage?: (path:string)=>void
 }>
 
 const links = [
@@ -91,10 +92,14 @@ const links = [
 export function AppShell({
   session,
   children,
+  preloadPage,
 }: Props) {
   const { pathname } = useLocation()
   const floorWorkspace = pathname === '/floor'
   const pageAccess=useAppAccess()
+  const [refreshVersion,setRefreshVersion]=useState(0)
+  const refreshPage=useCallback(()=>setRefreshVersion(version=>version+1),[])
+  const pageKey=(pathname.startsWith('/preshift/')?'/preshift':pathname)+':'+refreshVersion
   const [more, setMore] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
@@ -125,7 +130,7 @@ export function AppShell({
   function navItem({to, label, icon: Icon}: typeof links[number]) {
     if(to==='/prepare-day'&&!pageAccess.manager)return null
     if(!pageAccess.can(accessPage(to))||(to==='/reports'&&!pageAccess.admin))return null
-    return <NavLink key={to} to={to} end={to === '/'} onClick={() => setMore(false)} className={({isActive}) => isActive ? 'nav-item active' : 'nav-item'}><Icon size={20} aria-hidden="true"/><span><PageWord instance id={`AppShell.nav.${label.replace(/\s+/g, '')}`}>{label}</PageWord></span></NavLink>
+    return <NavLink key={to} to={to} end={to === '/'} onPointerEnter={()=>preloadPage?.(to)} onPointerDown={()=>preloadPage?.(to)} onFocus={()=>preloadPage?.(to)} onClick={() => setMore(false)} className={({isActive}) => isActive ? 'nav-item active' : 'nav-item'}><Icon size={20} aria-hidden="true"/><span><PageWord instance id={`AppShell.nav.${label.replace(/\s+/g, '')}`}>{label}</PageWord></span></NavLink>
   }
   async function signOut() {
     await disconnectPush().catch(() => {});
@@ -175,11 +180,11 @@ export function AppShell({
 
       <nav data-design-block="section.c1754735109ac4f13c9e" className="desktop-nav" aria-label="Main navigation"><p className="nav-section-label"><PageWord id="sectioncopy.caee5cd3478c41a41029">{"Your shift"}</PageWord></p>{primary.map(navItem)}<p className="nav-section-label"><PageWord id="sectioncopy.20c5d63d03cf302ecd1a">{"Workspace"}</PageWord></p>{extras.map(navItem)}</nav>
       <main ref={content} id="app-main" tabIndex={-1} data-design-block="copy.60535db1b6f53b61.1" className="app-content">
-        <PullToRefresh content={content} page={pathname}/>
+        <PullToRefresh content={content} page={pathname} onRefresh={refreshPage}/>
         {offline && <p role="status"><PageWord id="sectioncopy.bf2a7186a2c1ce67fd80">{"You’re offline. Reconnect before saving or refreshing."}</PageWord></p>}
         {signOutError && <p role="alert">{signOutError}</p>}
         <AppStickerDecorations />
-        <div className="app-sticker-content"><PageRecovery key={pathname.startsWith('/preshift/')?'/preshift':pathname}><Suspense fallback={<p role="status">Loading page…</p>}>{children}</Suspense></PageRecovery></div>
+        <div className="app-sticker-content"><PageRecovery key={pageKey}><Suspense fallback={<p role="status">Loading page…</p>}>{children}</Suspense></PageRecovery></div>
       </main>
 
       <nav data-design-block="copy.7cb60e4ed1acdcd5.1" className="bottom-nav" aria-label="Main navigation">

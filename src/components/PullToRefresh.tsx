@@ -1,10 +1,10 @@
 import {useEffect,useState,type RefObject} from 'react'
 import './PullToRefresh.css'
 
-const threshold=76
+const threshold=96
 const blockedTarget='a,button,input,textarea,select,label,summary,[contenteditable]:not([contenteditable=false]),[draggable=true],canvas,svg,[data-no-pull-refresh]'
 
-export function PullToRefresh({content,page}:{content:RefObject<HTMLElement>;page:string}){
+export function PullToRefresh({content,page,onRefresh}:{content:RefObject<HTMLElement>;page:string;onRefresh:()=>void}){
  const [message,setMessage]=useState('')
  useEffect(()=>{
   const main=content.current
@@ -56,7 +56,7 @@ export function PullToRefresh({content,page}:{content:RefObject<HTMLElement>;pag
    refreshing=true
    setMessage('Refreshing…')
    clearMessage=window.setTimeout(()=>{refreshing=false;reset()},2000)
-   window.location.reload()
+   onRefresh()
   }
   reset()
   main.addEventListener('touchstart',begin,{passive:true})
@@ -70,6 +70,6 @@ export function PullToRefresh({content,page}:{content:RefObject<HTMLElement>;pag
    main.removeEventListener('touchend',end)
    main.removeEventListener('touchcancel',reset)
   }
- },[content,page])
+ },[content,page,onRefresh])
  return <div className="pull-to-refresh-status" role="status" hidden={!message}>{message}</div>
 }

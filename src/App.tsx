@@ -17,6 +17,7 @@ import {
 } from 'react-router-dom'
 
 import { supabase } from './lib/supabase'
+import {withRequestDeadline} from './lib/requestDeadline'
 import { AppShell } from './components/AppShell'
 
 
@@ -26,7 +27,8 @@ const ReservationGuestConfirmation=lazy(()=>import('./pages/ReservationGuestConf
 const RestaurantGamesPage=lazy(()=>import('./pages/RestaurantGamesPage').then(module=>({default:module.RestaurantGamesPage})))
 const PrepareDayPage=lazy(()=>import('./pages/PrepareDayPage').then(module=>({default:module.PrepareDayPage})))
 const ServiceTrainingPage=lazy(()=>import('./pages/ServiceTrainingPage').then(module=>({default:module.ServiceTrainingPage})))
-const CrewSchedulePage=lazy(()=>import('./pages/CrewSchedulePage').then(module=>({default:module.CrewSchedulePage})))
+const loadCrewSchedulePage=()=>import('./pages/CrewSchedulePage').then(module=>({default:module.CrewSchedulePage}))
+const CrewSchedulePage=lazy(loadCrewSchedulePage)
 const ReportsPage=lazy(()=>import('./pages/ReportsPage').then(module=>({default:module.ReportsPage})))
 const GuestServicesPage=lazy(()=>import('./pages/GuestServicesPage').then(module=>({default:module.GuestServicesPage})))
 const StaffViewPage=lazy(()=>import('./pages/StaffViewPage').then(module=>({default:module.StaffViewPage})))
@@ -44,11 +46,13 @@ const SalesTargetsPage=lazy(()=>import('./pages/SalesTargetsPage').then(module=>
 const TasksPage=lazy(()=>import('./pages/TasksPage').then(module=>({default:module.TasksPage})))
 const SettingsPage=lazy(()=>import('./pages/SettingsPage').then(module=>({default:module.SettingsPage})))
 const SummaryPage=lazy(()=>import('./pages/SummaryPage').then(module=>({default:module.SummaryPage})))
-const PreshiftFeedPage=lazy(()=>import('./pages/PreshiftFeedPage').then(module=>({default:module.PreshiftFeedPage})))
+const loadPreshiftFeedPage=()=>import('./pages/PreshiftFeedPage').then(module=>({default:module.PreshiftFeedPage}))
+const PreshiftFeedPage=lazy(loadPreshiftFeedPage)
 const QuizBuilderPage=lazy(()=>import('./pages/QuizBuilderPage').then(module=>({default:module.QuizBuilderPage})))
 const QuizzesPage=lazy(()=>import('./pages/QuizzesPage').then(module=>({default:module.QuizzesPage})))
 const PermissionsPage=lazy(()=>import('./pages/PermissionsPage').then(module=>({default:module.PermissionsPage})))
-const CloseoutHub=lazy(()=>import('./pages/CloseoutHub').then(module=>({default:module.CloseoutHub})))
+const loadCloseoutHub=()=>import('./pages/CloseoutHub').then(module=>({default:module.CloseoutHub}))
+const CloseoutHub=lazy(loadCloseoutHub)
 const CloseoutSettingsPage=lazy(()=>import('./pages/CloseoutSettingsPage').then(module=>({default:module.CloseoutSettingsPage})))
 const ManagerCloseoutPage=lazy(()=>import('./pages/ManagerCloseoutPage').then(module=>({default:module.ManagerCloseoutPage})))
 const PointsPage=lazy(()=>import('./pages/PointsPage').then(module=>({default:module.PointsPage})))
@@ -56,15 +60,26 @@ const ResetPasswordPage=lazy(()=>import('./pages/ResetPasswordPage').then(module
 const LoginPage=lazy(()=>import('./pages/LoginPage').then(module=>({default:module.LoginPage})))
 const MissionBadgeStudioPage=lazy(()=>import('./pages/MissionBadgeStudioPage').then(module=>({default:module.MissionBadgeStudioPage})))
 const MyBadgesPage=lazy(()=>import("./pages/MyBadgesPage").then(module=>({default:module.MyBadgesPage})))
-const DashboardPage=lazy(()=>import('./pages/DashboardPage').then(module=>({default:module.DashboardPage})))
-const ReservationsPage=lazy(()=>import('./pages/ReservationsPage').then(module=>({default:module.ReservationsPage})))
-const FloorPage=lazy(()=>import('./pages/FloorPage').then(module=>({default:module.FloorPage})))
+const loadDashboardPage=()=>import('./pages/DashboardPage').then(module=>({default:module.DashboardPage}))
+const DashboardPage=lazy(loadDashboardPage)
+const loadReservationsPage=()=>import('./pages/ReservationsPage').then(module=>({default:module.ReservationsPage}))
+const ReservationsPage=lazy(loadReservationsPage)
+const loadFloorPage=()=>import('./pages/FloorPage').then(module=>({default:module.FloorPage}))
+const FloorPage=lazy(loadFloorPage)
 const PlaceholderPage=lazy(()=>import('./pages/PlaceholderPage').then(module=>({default:module.PlaceholderPage})))
 const TeamPage=lazy(()=>import('./pages/TeamPage').then(module=>({default:module.TeamPage})))
 const CloseoutPage=lazy(()=>import('./pages/CloseoutPage').then(module=>({default:module.CloseoutPage})))
 const ReservationInquiryPage=lazy(()=>import('./pages/ReservationInquiryPage').then(module=>({default:module.ReservationInquiryPage})))
 const InquiryStudioPage=lazy(()=>import('./pages/InquiryStudioPage').then(module=>({default:module.InquiryStudioPage})))
 const ReservationMessagingPage=lazy(()=>import('./pages/ReservationMessagingPage').then(module=>({default:module.ReservationMessagingPage})))
+const preloaders:Record<string,()=>Promise<unknown>>={
+  '/':loadDashboardPage,'/floor':loadFloorPage,'/closeout':loadCloseoutHub,
+  '/preshift':loadPreshiftFeedPage,'/reservations':loadReservationsPage,'/schedule':loadCrewSchedulePage,
+}
+function preloadPage(path:string){
+  if(navigator.onLine)void preloaders[path]?.().catch(()=>{})
+}
+
 class PageLoadBoundary extends Component<{children:ReactNode},{failed:boolean}>{
  state={failed:false}
  static getDerivedStateFromError(){return {failed:true}}
@@ -90,43 +105,41 @@ function AppContent() {
   const [loading, setLoading] =
     useState(true)
 
+  const [sessionError,setSessionError]=useState('')
+  const [sessionRetry,setSessionRetry]=useState(0)
   useEffect(() => {
-    async function loadSession() {
-      const {
-        data,
-        error,
-      } = await supabase.auth.getSession()
-
-      if (error) {
-        console.error(
-          'Session error:',
-          error
-        )
+    let live=true
+    let authUpdated=false
+    setLoading(true)
+    setSessionError('')
+    const {data:authListener}=supabase.auth.onAuthStateChange((event,nextSession)=>{
+      if(!live)return
+      authUpdated=true
+      if(event==='PASSWORD_RECOVERY'){
+        sessionStorage.setItem('lnx-password-recovery','1')
+        setRecovering(true)
       }
-
-      setSession(data.session)
+      setSession(nextSession)
+      setSessionError('')
       setLoading(false)
-    }
+    })
 
-    void loadSession()
+    void withRequestDeadline(supabase.auth.getSession(),'Sign-in check took too long. Please retry.')
+      .then(({data,error})=>{
+        if(!live||authUpdated)return
+        if(error)throw error
+        setSession(data.session)
+      }).catch(error=>{
+        if(live&&!authUpdated)setSessionError(String(error.message??error))
+      }).finally(()=>{
+        if(live&&!authUpdated)setLoading(false)
+      })
 
-    const {
-      data: authListener,
-    } = supabase.auth.onAuthStateChange(
-      (event, nextSession) => {
-        if (event === 'PASSWORD_RECOVERY') {
-          sessionStorage.setItem('lnx-password-recovery', '1')
-          setRecovering(true)
-        }
-        setSession(nextSession)
-        setLoading(false)
-      }
-    )
-
-    return () => {
+    return ()=>{
+      live=false
       authListener.subscription.unsubscribe()
     }
-  }, [])
+  },[sessionRetry])
 
   if (walkinPath.replace(/\/$/,'') === '/guest-rewards') return <GuestRewardsPage/>
   if (walkinPath === '/privacy' || walkinPath === '/privacy/') return <ReservationPrivacy/>
@@ -150,6 +163,11 @@ function AppContent() {
     )
   }
 
+  if(sessionError)return <section className="page" role="alert">
+    <h1>Couldn’t check your sign-in</h1><p>{sessionError}</p>
+    <button type="button" onClick={()=>setSessionRetry(value=>value+1)}>Retry sign-in check</button>
+  </section>
+
   if (recovering) {
     return <ResetPasswordPage hasSession={Boolean(session)} />
   }
@@ -167,7 +185,7 @@ function AppContent() {
 
   return (
     <SignupGate key={session.user.id} userId={session.user.id}>
-    <AppAccessProvider><AppShell session={session}><AppPageAccess>
+    <AppAccessProvider><AppShell session={session} preloadPage={preloadPage}><AppPageAccess>
       <Routes>
         <Route path="/mission-manager" element={<MissionBadgeStudioPage />} />
         <Route path="/settings/mission-badges" element={<ManagementOnly><MissionBadgeStudioPage fromSettings /></ManagementOnly>} />
