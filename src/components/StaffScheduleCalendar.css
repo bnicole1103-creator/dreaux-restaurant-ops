@@ -19,3 +19,14 @@
 .staff-calendar-status[data-status=rejected] { color: #6e2b29; background: #f9e1dd; }
 .staff-calendar-status[data-status=cancelled] { color: #4b4744; background: #ede6df; }
 .staff-calendar-requests article { border-bottom: 1px solid var(--border, #cbbcae); padding: .45rem 0; }
+
+@media (max-width: 42rem) {
+  .staff-calendar-grid[data-view=month] { min-width: 0; gap: .18rem; }
+  .staff-calendar-grid[data-view=month] .staff-calendar-day { min-height: 5.4rem; padding: .15rem; }
+  .staff-calendar-grid[data-view=month] .staff-calendar-weekday { font-size: .8rem; padding-inline: 0; }
+  .staff-calendar-grid[data-view=month] .staff-calendar-day li strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .72rem; }
+  .staff-calendar-grid[data-view=month] .staff-calendar-day li small { display: none; }
+  .staff-calendar-grid[data-view=month] .staff-calendar-status { font-size: .65rem; padding: .12rem; line-height: 1.05; }
+  .staff-calendar-grid[data-view=month] .staff-calendar-day > small,
+  .staff-calendar-grid[data-view=month] .staff-calendar-day summary { font-size: .72rem; line-height: 1.12; }
+}

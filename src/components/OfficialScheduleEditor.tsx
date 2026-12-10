@@ -243,7 +243,7 @@ export function OfficialScheduleEditor({location,date,refresh,onBusy,onPublished
      </select></label>
      <button type="button" disabled={!preset||!presetEmployee} onClick={addPreset}>Add preset shift</button>
     </div>}
-    <details className="schedule-employee-list"><summary>Employee list and badges</summary>
+    <details className="schedule-employee-list"><summary>Employee performance preview</summary>
      <ul>{week.employees.map(employee=><li key={employee.id}><ScheduleBadgePreview location={location} employee={employee}/></li>)}</ul>
     </details>
     {rows.length>0&&<label>Repeat a shift on <select value={repeatDate===selected?'':repeatDate} onChange={event=>setRepeatDate(event.target.value)}>

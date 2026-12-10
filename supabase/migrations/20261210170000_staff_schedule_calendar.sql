@@ -142,7 +142,7 @@ begin
 end;
 $$;
 
-create or replace function public.schedule_employee_badges(p_location_id uuid,p_user_id uuid)
+create or replace function public.schedule_employee_performance(p_location_id uuid,p_user_id uuid)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if crew_ops_private.manager(p_location_id) is not true then
@@ -151,7 +151,13 @@ begin
  if public.closeout_is_member_for_tasks(p_location_id,p_user_id) is not true then
   raise exception 'Choose an active employee at this location.';
  end if;
- return crew_ops_private.schedule_badge_collection(p_location_id,p_user_id)->'badges';
+ return jsonb_build_object(
+  'badges',crew_ops_private.schedule_badge_collection(p_location_id,p_user_id)->'badges',
+  'missed_notices',(select coalesce(jsonb_object_agg(mission,issued),'{}'::jsonb) from (
+   select mission,count(*) as issued from shift_quest_private.deadline_notices
+   where location_id=p_location_id and user_id=p_user_id group by mission
+  ) counts)
+ );
 end;
 $$;
 
@@ -223,8 +229,8 @@ end;
 $$;
 
 revoke all on function public.staff_schedule_calendar(uuid,date,date),public.schedule_shift_presets(uuid,text,jsonb),
- public.schedule_employee_badges(uuid,uuid) from public,anon,authenticated;
+ public.schedule_employee_performance(uuid,uuid) from public,anon,authenticated;
 grant execute on function public.staff_schedule_calendar(uuid,date,date),public.schedule_shift_presets(uuid,text,jsonb),
- public.schedule_employee_badges(uuid,uuid) to authenticated;
+ public.schedule_employee_performance(uuid,uuid) to authenticated;
 notify pgrst,'reload schema';
 commit;

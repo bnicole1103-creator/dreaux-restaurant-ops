@@ -20,6 +20,7 @@ try{
    note text,original_user uuid,cover_user uuid,requested_by uuid,created_at timestamptz);
   create table public.closeout_peer_votes(location_id uuid,recipient_id uuid,voter_id uuid,business_date date);
   create table shift_quest_private.daily_awards(location_id uuid,user_id uuid,mission text,design jsonb,awarded_at timestamptz);
+  create table shift_quest_private.deadline_notices(location_id uuid,user_id uuid,mission text,dismissed_at timestamptz);
   create table public.quest_badge_awards(location_id uuid,mission_key text,employee_id uuid,badge jsonb,awarded_at timestamptz);
   create table public.quest_mission_badges(location_id uuid,mission_key text,label text);
   create function auth.uid() returns uuid language sql stable as $$select current_setting('test.actor')::uuid$$;
@@ -140,10 +141,13 @@ try{
  assert.equal(presets[0].shift.user_id,undefined)
  await assert.rejects(db.query("select schedule_shift_presets($1,'Dinner',$2)",[location,{...preset,end_time:'25:00'}]),/Provide a preset/)
  await db.query("insert into shift_quest_private.daily_awards values($1,$2,'Teamwork','{}',now())",[location,employee])
- assert.equal((await db.query("select schedule_employee_badges($1,$2) as badges",[location,employee])).rows[0].badges[0].earned,1)
+ await db.query("insert into shift_quest_private.deadline_notices values($1,$2,'quiz',null),($1,$2,'quiz',now()),($1,$2,'tasks',null),($1,$3,'challenge',null)",[location,employee,manager])
+ const {rows:[{performance}]}=await db.query("select schedule_employee_performance($1,$2) as performance",[location,employee])
+ assert.equal(performance.badges[0].earned,1)
+ assert.deepEqual(performance.missed_notices,{quiz:2,tasks:1})
  await db.query("select set_config('test.actor',$1,false)",[employee])
  assert.deepEqual((await getCalendar()).requests.map(request=>request.status).sort(),['pending','rejected'])
- await assert.rejects(db.query("select schedule_employee_badges($1,$2)",[location,manager]),/Management schedule access required/)
+ await assert.rejects(db.query("select schedule_employee_performance($1,$2)",[location,manager]),/Management schedule access required/)
  await assert.rejects(db.query("select schedule_shift_presets($1)",[location]),/Management schedule access required/)
  assert.equal((await db.query("select my_badge_collection($1) as collection",[location])).rows[0].collection.badges[0].earned,1)
  await assert.rejects(setPaused(true),/Management schedule access required/)

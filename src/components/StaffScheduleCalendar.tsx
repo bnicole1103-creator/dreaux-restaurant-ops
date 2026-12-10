@@ -32,6 +32,7 @@ export function StaffScheduleCalendar({location,date,editing,disabled,refresh,im
  const days=mode==='week'?sundayWeekDays(date):month.grid
  const from=days[0],through=days[days.length-1]
  const selectedRequests=calendar?.requests.filter(request=>request.day===date)??[]
+ const selectedShifts=calendar?.days[date]?.crew??[]
  const earlier=mode==='week'?addDays(date,-7):monthEnd(date,-1)
  const later=mode==='week'?addDays(date,7):monthEnd(date,1)
  const locked=disabled||busy
@@ -118,6 +119,12 @@ export function StaffScheduleCalendar({location,date,editing,disabled,refresh,im
     })}
    </div>
   </div>
+  {mode==='month'&&!editing&&selectedShifts.length>0&&<details className="staff-calendar-selected-shifts" open>
+   <summary>Shifts · {dateLabel(date,true)}</summary>
+   <ul>{selectedShifts.map(shift=><li key={shift.id}>
+    <strong>{shift.name}</strong>{' · '}{shift.role}{' · '}{shiftClock(shift.start)} – {shift.close?'Close':shift.business_decline?'Business decline':shiftClock(shift.end)}
+   </li>)}</ul>
+  </details>}
   {selectedRequests.length>0&&<section className="staff-calendar-requests" aria-label="Coverage requests">
    <h3>Coverage requests · {dateLabel(date,true)}</h3>
    {selectedRequests.map(request=><article key={request.id}>
