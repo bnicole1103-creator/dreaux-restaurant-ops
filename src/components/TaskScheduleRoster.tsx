@@ -1,3 +1,4 @@
+import {refreshImportedSchedule} from '../lib/officialSchedule'
 import {useEffect,useRef,useState} from 'react'
 import {Link} from 'react-router-dom'
 import {supabase} from '../lib/supabase'
@@ -15,7 +16,7 @@ export function TaskScheduleRoster({location,day,users,activeUsers,disabled,onUs
   void(async()=>{try{const r=await supabase.rpc('crew_schedule_tools_load',{p_location_id:location,p_day:day}).abortSignal(controller.signal);if(r.error)throw r.error;if(live)setData(r.data as Schedule)}catch(e){if(live)setError(message(e)||'Could not load this schedule.')}finally{clearTimeout(timer);if(live)setLoading(false)}})()
   return()=>{live=false;clearTimeout(timer);controller.abort()}
  },[location,day,refresh])
- async function sync(){if(syncLock.current)return;syncLock.current=true;setSyncing(true);setSyncError('');try{const r=await supabase.functions.invoke('crew-schedule',{body:{location_id:location,from:day,to:day}});if(r.error)throw Error('Could not refresh 7shifts. Reload the saved schedule to continue.');if(r.data?.error)throw Error(r.data.error)}catch(e){if(mounted.current)setSyncError(message(e))}finally{syncLock.current=false;if(mounted.current){setSyncing(false);setRefresh(v=>v+1)}}}
+ async function sync(){if(syncLock.current)return;syncLock.current=true;setSyncing(true);setSyncError('');try{const r=await refreshImportedSchedule('crew-schedule',{location_id:location,from:day,to:day});if(r?.error)throw Error('Could not refresh 7shifts. Reload the saved schedule to continue.');if(r?.data?.error)throw Error(r.data.error)}catch(e){if(mounted.current)setSyncError(message(e))}finally{syncLock.current=false;if(mounted.current){setSyncing(false);setRefresh(v=>v+1)}}}
  const rows=(data?.rows??[]).filter(r=>r.assigned!==false),scheduled=[...new Set(rows.map(r=>r.user_id).filter((id):id is string=>!!id&&activeUsers.includes(id)))],off=users.filter(id=>!scheduled.includes(id))
  return <section className="task-assignment-tool task-schedule-roster" aria-label="Schedule while assigning tasks"><header><div><h2>Who’s working?</h2><p>{dateLabel(day)} · Central time</p></div><Link to={'/schedule?date='+day}>Open schedule</Link></header>
  <p>{data?.override?'Reviewed app schedule, including saved coverage changes.':'Shared app schedule for the selected service day.'} Refresh 7shifts if you need the latest import.</p>

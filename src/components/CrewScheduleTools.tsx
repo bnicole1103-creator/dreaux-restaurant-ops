@@ -1,4 +1,4 @@
-import {workingPositionKey} from '../lib/workingPositions'
+import {requiredWorkDefaults} from '../lib/requiredWorkDefaults'
 import { useWorkspaceRecovery } from '../lib/workspaceRecovery'
 import { WorkingPositionSelect } from './WorkingPositionSelect'
 import {RosterTaskPicker,useRosterTaskCatalog} from './RosterTaskPicker'
@@ -15,17 +15,6 @@ type Row={id:string;user_id:string|null;name:string;role:string;station?:string;
 type Request={id:string;original_user:string;cover_user:string;requested_by:string;status:string;note:string;created_at:string;reviewed_at:string|null;original_name:string;cover_name:string;approver_name:string|null;impact?:{task_lists:number;section_plans:number;disposal_assignments:number}}
 type Data={requirements_supported?:boolean;task_presets:{id:string;title:string;version:number}[];dining_preserve?:boolean;dining_hours?:DiningSettings;confirmed_at?:string|null;me:string;manager:boolean;rows:Row[];snapshot:Row[];open:boolean;override:boolean;source_error:string|null;employees:{id:string;name:string}[];requests:Request[]}
 type Draft={defaultsApplied?:boolean;workOverrides?:Partial<ReturnType<typeof requiredWorkDefaults>>;id:string;original_user:string|null;user_id:string;name:string;role:string;start_time:string;end_time:string;end_mode:EndMode;requires_closeout:boolean;requires_quiz:boolean;requires_disposal:boolean;requires_tasks:boolean;has_tasks?:boolean;task_templates?:TaskPreset[];task_template_id?:string;task_template_version?:number}
-function requiredWorkDefaults(position:string){
- const role=workingPositionKey(position)
- const selling=role==='server'||role==='bartender'
- const support=['food runner','busser','busser / food runner'].includes(role)
- return {
-  requires_closeout:selling||role==='manager',
-  requires_quiz:selling||role==='host',
-  requires_disposal:support,
-  requires_tasks:selling||support||role==='host',
- }
-}
 const errorMessage=(e:unknown)=>String((e as {message?:string}).message??e)
 async function call<T>(name:string,args:Record<string,unknown>):Promise<T>{const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined;try{const r=await Promise.race([supabase.rpc(name,args).abortSignal(controller.signal),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{reject(Error('The server did not confirm this change. Reload coverage requests before retrying.'));controller.abort()},30000)})]);if(r.error)throw r.error;return r.data as T}finally{if(timer)clearTimeout(timer)}}
 function localTime(value:string){const d=new Date(value);return Number.isFinite(d.getTime())?new Intl.DateTimeFormat('en-GB',{timeZone:'America/Chicago',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(d):''}

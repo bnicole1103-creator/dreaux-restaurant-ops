@@ -1,3 +1,6 @@
+import {OfficialScheduleEditor} from '../components/OfficialScheduleEditor'
+import {officialScheduleEnabled,refreshImportedSchedule} from '../lib/officialSchedule'
+import {useAppAccess} from '../components/AppAccess'
 import {CrewBadgeWall} from '../components/CrewBadgeWall'
 import {CrewShiftQuest} from '../components/CrewShiftQuest'
 import {CrewQuestProgress} from '../components/CrewQuestProgress'
@@ -34,14 +37,26 @@ async function rpc<T>(name:string,args:Record<string,unknown>):Promise<T>{
  try{const r=await Promise.race([supabase.rpc(name,args).abortSignal(controller.signal),new Promise<never>((_,reject)=>{timer=setTimeout(()=>{reject(Error('The server did not confirm the request. Please try again.'));controller.abort()},25000)})]);if(r.error)throw r.error;return r.data as T}finally{if(timer)clearTimeout(timer)}
 }
 function Avatar({photo,name}:{photo:string|null;name:string}){const [failed,setFailed]=useState(false);useEffect(()=>setFailed(false),[photo]);return photo&&!failed?<img className="crew-avatar" src={photo} alt={name} onError={()=>setFailed(true)}/>:<span className="crew-avatar crew-initials" aria-label={name}>{name.trim().split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase()||'?'}</span>}
-function WeekSchedule({location,date,refresh,disabled,onDate}:{location:string;date:string;refresh:number;disabled:boolean;onDate:(day:string)=>void}){
+function WeekSchedule({location,date,refresh,disabled,official,onDate}:{location:string;date:string;refresh:number;disabled:boolean;official:boolean;onDate:(day:string)=>void}){
  const days=weekDays(date),start=days[0],end=days[6]
- const [week,setWeek]=useState<Record<string,{crew:Crew[];synced:boolean;error:string|null}>>({}),[loading,setLoading]=useState(true)
- useEffect(()=>{let active=true;setLoading(true);void Promise.all(days.map(async day=>{try{const room=await rpc<RoomData>('crew_room_load',{p_location_id:location,p_date:day,p_before:0});return [day,{crew:room.crew,synced:!!room.synced_at,error:room.schedule_error}] as const}catch(e){return [day,{crew:[],synced:false,error:message(e)}] as const}})).then(rows=>{if(active){setWeek(Object.fromEntries(rows));setLoading(false)}});return()=>{active=false}},[location,start,refresh])
+ type WeekPreview=Record<string,{crew:CalendarShift[];synced:boolean;error:string|null}>
+ const [week,setWeek]=useState<WeekPreview>({})
+ const [loading,setLoading]=useState(true)
+ useEffect(()=>{
+  let active=true
+  setLoading(true)
+  setWeek({})
+  void rpc<WeekPreview>('staff_week_schedule',{p_location_id:location,p_week_start:start})
+   .then(rows=>{if(active)setWeek(rows)})
+   .catch(error=>{
+    if(active)setWeek(Object.fromEntries(weekDays(start).map(day=>[day,{crew:[],synced:false,error:message(error)}])))
+   }).finally(()=>{if(active)setLoading(false)})
+  return()=>{active=false}
+ },[location,start,refresh])
  return <section data-design-block="schedule.week" data-layout-item="true" data-layout-label="Weekly schedule" className="crew-week" aria-label="Weekly staff schedule"><div className="crew-week-heading"><div><p className="eyebrow">Weekly schedule</p><h2>{dateLabel(start,true)} – {dateLabel(end,true)}</h2></div><div className="crew-week-nav"><button type="button" aria-label="Previous week" disabled={disabled||addDays(start,-7)<addDays(calendarToday(),-366)} onClick={()=>onDate(addDays(date,-7))}>←</button><button type="button" aria-label="Next week" disabled={disabled||addDays(end,7)>addDays(calendarToday(),366)} onClick={()=>onDate(addDays(date,7))}>→</button></div></div><p className="crew-meta">All shifts shown in Central time. Choose a day to open its Mood Wall.{loading?' Updating the week…':''}</p><div className="crew-week-preview" aria-label="Weekly schedule preview">{days.map(day=>{
  const entry=week[day]
  const shifts=entry?.crew??[]
- const describe=(shift:Crew,full=false)=><li key={shift.id} className="crew-week-preview-shift">
+ const describe=(shift:CalendarShift,full=false)=><li key={shift.id} className="crew-week-preview-shift">
   <span>{shift.name}</span>
   <small>{shiftClock(shift.start)} – {shift.close?'Close':shift.business_decline?'Business decline':shiftClock(shift.end)}</small>
   {full&&(shift.role||shift.station)&&<small>{[shift.role,shift.station].filter(Boolean).join(' · ')}</small>}
@@ -56,7 +71,7 @@ function WeekSchedule({location,date,refresh,disabled,onDate}:{location:string;d
     <summary aria-label={'+ '+(shifts.length-4)+' more shifts for '+dateLabel(day,true)}>+{shifts.length-4} more {shifts.length===5?'shift':'shifts'}</summary>
     <ul>{shifts.slice(4).map(shift=>describe(shift,true))}</ul>
    </details>}
-  </>:<small>{entry.synced?'Off':'Not synced'}</small>}
+  </>:<small>{entry.synced?'Off':official?'Not published':'Not synced'}</small>}
  </article>
  })}</div></section>
 }
@@ -77,6 +92,17 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
  useEffect(()=>{
   if(route.state?.shareShiftQuest)navigate('/?chat-date='+date+'#crew-feed',{replace:true,state:{shareShiftQuest:true}})
  },[date,route.state,navigate])
+ const access=useAppAccess()
+ const [official,setOfficial]=useState<boolean|null>(null)
+ const [weekEditor,setWeekEditor]=useState(false)
+ useEffect(()=>{
+  let active=true
+  const check=()=>void officialScheduleEnabled(location).then(value=>{if(active)setOfficial(value)}).catch(()=>{})
+  check()
+  window.addEventListener('focus',check)
+  window.addEventListener('crew-schedule-changed',check)
+  return()=>{active=false;window.removeEventListener('focus',check);window.removeEventListener('crew-schedule-changed',check)}
+ },[location])
  const [badgeRefresh,setBadgeRefresh]=useState(0)
  const [data,setData]=useState<RoomData|null>(null),[error,setError]=useState(''),[actionError,setActionError]=useState(''),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[syncing,setSyncing]=useState(false),[syncError,setSyncError]=useState(''),[notice,setNotice]=useState('')
  const [mood,setMood]=useState(''),[thought,setThought]=useState('')
@@ -84,10 +110,10 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
  const moodEdited=useRef(false),lock=useRef(false),live=useRef(true),seq=useRef(0)
  const load=useCallback(async()=>{const ticket=++seq.current;try{const next=await rpc<RoomData>('crew_room_load',{p_location_id:location,p_date:date,p_before:0});if(!live.current||ticket!==seq.current)return;setData(next);setError('');if(!moodEdited.current){setMood(next.my_mood?.mood??'');setThought(next.my_mood?.thought??'')}}catch(e){if(live.current&&ticket===seq.current)setError(message(e))}finally{if(live.current&&ticket===seq.current)setLoading(false)}},[location,date])
  useEffect(()=>{live.current=true;void load();const refresh=()=>{if(document.visibilityState==='visible')void load()};const timer=setInterval(refresh,8000);window.addEventListener('focus',refresh);return()=>{live.current=false;seq.current++;clearInterval(timer);window.removeEventListener('focus',refresh)}},[load])
- const sync=useCallback(async()=>{setSyncing(true);setSyncError('');try{const r=await supabase.functions.invoke('crew-schedule',{body:{location_id:location,from:weekDays(date)[0],to:weekDays(date)[6]}});if(r.error)throw Error('Could not refresh 7shifts. Showing the last saved schedule.');if(r.data?.error)throw Error(r.data.error)}catch(e){if(live.current)setSyncError(message(e))}finally{if(live.current){setSyncing(false);setWeekRefresh(v=>v+1);await load()}}},[location,date,load])
+ const sync=useCallback(async()=>{setSyncing(true);setSyncError('');try{const r=await refreshImportedSchedule('crew-schedule',{location_id:location,from:weekDays(date)[0],to:weekDays(date)[6]});if(r?.error)throw Error('Could not refresh 7shifts. Showing the last saved schedule.');if(r?.data?.error)throw Error(r.data.error)}catch(e){if(live.current)setSyncError(message(e))}finally{if(live.current){setSyncing(false);setWeekRefresh(v=>v+1);await load()}}},[location,date,load])
  // Sync once after crew access is known; regular room polling does not hit 7shifts.
  const synced=useRef(false)
- useEffect(()=>{if(data?.can_crew&&!synced.current){synced.current=true;void sync()}},[data?.can_crew,sync])
+ useEffect(()=>{if(data?.can_crew&&official===false&&!synced.current){synced.current=true;void sync()}},[data?.can_crew,official,sync])
  async function mutate(work:()=>Promise<unknown>,success:string){if(lock.current)return;lock.current=true;setBusy(true);setNotice('');setActionError('');try{await work();if(live.current){setNotice(success);await load()}}catch(e){if(live.current)setActionError(message(e))}finally{lock.current=false;if(live.current)setBusy(false)}}
  const people=(()=>{
   const all=new Map<string,Crew>()
@@ -103,7 +129,17 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
  useEffect(()=>{const speaker=params.get('speaker');if(!speaker||!data||loading)return;const key=date+':'+speaker;if(focusedSpeaker.current===key)return;const row=[...document.querySelectorAll<HTMLElement>('[data-crew-speaker]')].find(n=>n.dataset.crewSpeaker===speaker);if(row){focusedSpeaker.current=key;row.scrollIntoView({block:'center'});row.focus({preventScroll:true})}},[data,loading,date,params])
  function changeDay(value:string){if(!validDay(value)||busy||scheduleBusy)return;if((moodEdited.current||scheduleDirty)&&!window.confirm('Leave this day and discard your unsaved thoughts or schedule changes?'))return;onDate(value)}
  return <>
- {data?.can_crew&&<WeekSchedule location={location} date={date} refresh={weekRefresh}
+ {data?.can_crew&&<>
+  {official&&<p><strong>Official staff schedule</strong></p>}
+  {access.manager&&access.can('schedule','manage')&&<button type="button" disabled={scheduleBusy||scheduleDirty}
+   onClick={()=>setWeekEditor(true)}>Build weekly schedule</button>}
+ </>}
+ {weekEditor&&<OfficialScheduleEditor key={location+date} location={location} date={date}
+  onClose={()=>setWeekEditor(false)} onPublished={()=>{
+   setWeekEditor(false);setOfficial(true);setNotice('Schedule published. Staff can see it now.')
+   setWeekRefresh(value=>value+1);void load()
+  }}/>}
+ {data?.can_crew&&<WeekSchedule location={location} date={date} refresh={weekRefresh} official={official===true}
   disabled={busy||scheduleBusy} onDate={changeDay}/>}
  {data&&(data.can_crew||data.can_chat)&&<CrewQuestProgress key={location+date} location={location} day={date} onAward={()=>setBadgeRefresh(value=>value+1)}/>}
  <div className="crew-day-controls"><button type="button" aria-label="Previous day" disabled={busy||scheduleBusy} onClick={()=>changeDay(addDays(date,-1))}>←</button><label>Shift date<input type="date" value={date} min={addDays(calendarToday(),-366)} max={addDays(calendarToday(),366)} disabled={busy||scheduleBusy} onChange={e=>changeDay(e.target.value)}/></label><button type="button" aria-label="Next day" disabled={busy||scheduleBusy} onClick={()=>changeDay(addDays(date,1))}>→</button><button type="button" disabled={busy||scheduleBusy} onClick={()=>changeDay(calendarToday())}>Today</button></div>
@@ -115,9 +151,9 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
  </>}
  {data&&(data.can_crew||data.can_chat)&&<section data-design-block="schedule.crew.chat" data-layout-item="true" data-layout-label="Mood Wall" className="crew-wall crew-thought-wall" id="crew-chat" aria-label="Mood Wall">
   <div className="crew-heading"><h2>Mood Wall <span className="crew-room-count">{people.length} in the crew</span></h2>
-   {data.can_crew&&<button type="button" disabled={syncing||busy} onClick={()=>void sync()}>{syncing?'Refreshing…':'Refresh 7shifts'}</button>}
+   {data.can_crew&&official===false&&<button type="button" disabled={syncing||busy} onClick={()=>void sync()}>{syncing?'Refreshing…':'Refresh 7shifts'}</button>}
   </div>
-  {(syncError||data.schedule_error)&&<p role="alert">{syncError||data.schedule_error}</p>}
+  {!official&&(syncError||data.schedule_error)&&<p role="alert">{syncError||data.schedule_error}</p>}
   <p className="crew-meta">{dateLabel(date,true)}{data.can_chat&&<> · <Link to={'/?chat-date='+date+'#crew-feed'}>Open Crew Wall on Home</Link></>}</p>
   {data.can_chat&&date===serviceDay()&&data.me&&<details><summary>My challenge and badge</summary><CrewShiftQuest compact key={data.me} location={location} user={data.me} badge={safePersonalConfig(data.my_personal_space).questBadge}
    canShare={data.chat_name_ready!==false&&!busy} onShare={()=>navigate('/#crew-feed',{state:{shareShiftQuest:true}})}/></details>}

@@ -1,0 +1,17 @@
+.official-week-editor { min-width: 0; }
+.official-week-days, .official-shift-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .5rem;
+}
+.official-week-days button[aria-pressed="true"] { outline: 2px solid currentColor; }
+.official-week-days small { display: block; }
+.official-shift-row { margin-block: .8rem; min-width: 0; }
+.official-work-choices, .official-week-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-block: .65rem;
+}
+.official-work-choices label { display: flex; flex-direction: row; gap: .35rem; align-items: center; }
+.official-work-choices input { width: auto; }
