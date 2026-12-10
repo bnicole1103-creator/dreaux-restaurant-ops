@@ -30,3 +30,9 @@
   .staff-calendar-grid[data-view=month] .staff-calendar-day > small,
   .staff-calendar-grid[data-view=month] .staff-calendar-day summary { font-size: .72rem; line-height: 1.12; }
 }
+
+.staff-calendar-day .staff-calendar-shift {
+  width: 100%; min-height: 2.75rem; padding: .35rem; text-align: start;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.staff-calendar-day .staff-calendar-shift small { margin-block-start: .1rem; }

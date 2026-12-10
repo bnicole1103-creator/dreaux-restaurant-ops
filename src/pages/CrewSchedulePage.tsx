@@ -59,6 +59,7 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
  const [importsPaused,setImportsPaused]=useState<boolean|null>(null)
  const [weekEditor,setWeekEditor]=useState(false)
  const [calendarDate,setCalendarDate]=useState(date)
+ const [selectedShift,setSelectedShift]=useState<{day:string;id:string}|null>(null)
  const [draftShifts,setDraftShifts]=useState<DraftCalendarShifts>({})
  const [calendarCoverage,setCalendarCoverage]=useState(false)
  useEffect(()=>{
@@ -121,13 +122,15 @@ function CrewRoom({location,date,onDate}:{location:string;date:string;onDate:(da
  </>}
  {data?.can_crew&&<StaffScheduleCalendar location={location} date={calendarDate} refresh={weekRefresh}
   editing={weekEditor} disabled={busy||scheduleBusy} importsPaused={importsPaused===true} draftShifts={weekEditor?draftShifts:{}}
-  canReview={access.manager&&access.can('schedule','manage')} onSelect={day=>{if(sundayWeekDays(day)[0]!==sundayWeekDays(calendarDate)[0])setDraftShifts({});setCalendarDate(day)}}
-  onReview={()=>{setWeekRefresh(value=>value+1);void load();window.dispatchEvent(new Event('sales-targets-changed'))}}/>}
+  canReview={access.manager&&access.can('schedule','manage')} onSelect={day=>{if(sundayWeekDays(day)[0]!==sundayWeekDays(calendarDate)[0])setDraftShifts({});setSelectedShift(null);setCalendarDate(day)}}
+  onEditShift={(day,id)=>{setCalendarDate(day);setSelectedShift({day,id})}}
+  onReview={()=>{setWeekRefresh(value=>value+1);void load();window.dispatchEvent(new Event('sales-targets-changed'))}}>
  {weekEditor&&<OfficialScheduleEditor key={location+sundayWeekDays(calendarDate)[0]} location={location} date={calendarDate} refresh={weekRefresh}
-  onBusy={setScheduleBusy} onDraft={setDraftShifts} onPublished={()=>{
+  onBusy={setScheduleBusy} onDraft={setDraftShifts} selectedShift={selectedShift} onPublished={()=>{
    setNotice('Schedule published. Staff can see it now.')
    setWeekRefresh(value=>value+1);void load()
   }}/>}
+ </StaffScheduleCalendar>}
  {data?.can_crew&&<div className="staff-calendar-actions">
   <button type="button" disabled={busy||scheduleBusy} onClick={()=>setCalendarCoverage(value=>!value)} aria-expanded={calendarCoverage}>
    {calendarCoverage?'Hide coverage form':'Request coverage'} · {dateLabel(calendarDate,true)}

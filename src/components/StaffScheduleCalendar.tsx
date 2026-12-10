@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useState,type ReactNode} from 'react'
 import {addDays,calendarToday,dateLabel,monthDays,shiftClock,sundayWeekDays} from '../lib/calendarDates'
 import {supabase} from '../lib/supabase'
 import type {CalendarShift} from './CalendarData'
@@ -6,7 +6,8 @@ import './StaffScheduleCalendar.css'
 
 type Coverage = {id:string;day:string;status:string;note:string;original_name:string;cover_name:string}
 type Day = {crew:CalendarShift[];synced:boolean;error:string|null}
-export type DraftCalendarShifts=Record<string,{id:string;name:string;role:string;time:string}[]>
+type GridShift={id:string;name:string;role:string;time:string;warnings?:string[]}
+export type DraftCalendarShifts=Record<string,{rows:GridShift[];edited:boolean;open:boolean}>
 type Calendar = {days:Record<string,Day>;requests:Coverage[]}
 const weekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']
 const requestStatus:Record<string,string>={approved:'Approved',rejected:'Denied',pending:'Pending',cancelled:'Cancelled'}
@@ -18,12 +19,13 @@ const monthEnd=(day:string,step:number)=>{
  return target.toISOString().slice(0,10)
 }
 
-export function StaffScheduleCalendar({location,date,editing,disabled,refresh,importsPaused,canReview,draftShifts,onSelect,onReview}:{
+export function StaffScheduleCalendar({location,date,editing,disabled,refresh,importsPaused,canReview,draftShifts,onSelect,onReview,onEditShift,children}:{
  location:string;date:string;editing:boolean;disabled:boolean;refresh:number;importsPaused:boolean;canReview:boolean
  draftShifts:DraftCalendarShifts
- onSelect:(day:string)=>void;onReview:()=>void
+ onSelect:(day:string)=>void;onReview:()=>void;onEditShift:(day:string,id:string)=>void;children?:ReactNode
 }){
- const [mode,setMode]=useState<'week'|'month'>('week')
+ const [browseMode,setMode]=useState<'week'|'month'>('week')
+ const mode=editing?'week':browseMode
  const [calendar,setCalendar]=useState<Calendar>()
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
@@ -78,7 +80,7 @@ export function StaffScheduleCalendar({location,date,editing,disabled,refresh,im
    <h2>{mode==='week'?dateLabel(from,true)+' – '+dateLabel(through,true):monthLabel.format(new Date(month.first+'T12:00:00Z'))}</h2>
    <div className="staff-calendar-actions">
     <button type="button" aria-pressed={mode==='week'} disabled={locked} onClick={()=>setMode('week')}>Week</button>
-    <button type="button" aria-pressed={mode==='month'} disabled={locked} onClick={()=>setMode('month')}>Month</button>
+    <button type="button" aria-pressed={mode==='month'} disabled={locked||editing} onClick={()=>setMode('month')}>Month</button>
     <button type="button" aria-label={'Previous '+mode} disabled={locked||!withinRange(earlier)} onClick={()=>onSelect(earlier)}>←</button>
     <button type="button" aria-label={'Next '+mode} disabled={locked||!withinRange(later)} onClick={()=>onSelect(later)}>→</button>
     <button type="button" disabled={locked} onClick={()=>onSelect(calendarToday())}>Today</button>
@@ -91,25 +93,28 @@ export function StaffScheduleCalendar({location,date,editing,disabled,refresh,im
     {weekdays.map(label=><strong className="staff-calendar-weekday" key={label} aria-label={label}>{label.slice(0,3)}</strong>)}
     {days.map(day=>{
      const draft=draftShifts[day]
-     const shifts=draft??(calendar?.days[day]?.crew??[]).map(shift=>({
+     const shifts:GridShift[]=draft?.rows??(calendar?.days[day]?.crew??[]).map(shift=>({
       id:shift.id,name:shift.name,role:[shift.role,shift.station].filter(Boolean).join(' · '),
       time:shiftClock(shift.start)+' – '+(shift.close?'Close':shift.business_decline?'Business decline':shiftClock(shift.end)),
      }))
      const requests=calendar?.requests.filter(request=>request.day===day)??[]
      const visibleShifts=mode==='week'?shifts.slice(0,4):shifts.slice(0,2)
+     const displayShift=(shift:GridShift)=><li key={shift.id}>
+      {editing&&draft?.open?<button type="button" className="staff-calendar-shift" disabled={locked}
+       aria-label={'Edit '+shift.name+' · '+shift.role+' · '+dateLabel(day,true)+' · '+shift.time+(shift.warnings?.length?' · '+shift.warnings.join(', '):'')}
+       onClick={()=>onEditShift(day,shift.id)}><strong>{shift.name}</strong><small>{shift.role}</small><small>{shift.time}</small>
+       {shift.warnings?.map(warning=><span className="staff-calendar-status" key={warning}>{warning}</span>)}
+      </button>:<><strong>{shift.name}</strong>{mode==='week'&&<small>{shift.role}</small>}<small>{shift.time}</small></>}
+     </li>
      return <article key={day} className="staff-calendar-day" data-selected={day===date} data-outside={mode==='month'&&!day.startsWith(date.slice(0,7))}>
       <button type="button" className="staff-calendar-date" aria-label={dateLabel(day)} aria-pressed={day===date} disabled={locked} onClick={()=>onSelect(day)}>
        {mode==='week'?dateLabel(day,true).split(', ')[1]:Number(day.slice(-2))}
       </button>
-      {visibleShifts.length>0&&<ul>{visibleShifts.map(shift=><li key={shift.id}>
-       <strong>{shift.name}</strong>
-       {mode==='week'&&<small>{shift.role}</small>}
-       <small>{shift.time}</small>
-      </li>)}</ul>}
+      {visibleShifts.length>0&&<ul>{visibleShifts.map(displayShift)}</ul>}
       {shifts.length>visibleShifts.length&&<details><summary>+{shifts.length-visibleShifts.length} more</summary>
-       <ul>{shifts.slice(visibleShifts.length).map(shift=><li key={shift.id}><strong>{shift.name}</strong><small>{shift.role} · {shift.time}</small></li>)}</ul>
+       <ul>{shifts.slice(visibleShifts.length).map(displayShift)}</ul>
       </details>}
-      {draft&&<small>Draft</small>}
+      {draft?.edited&&<small>Draft</small>}
       {shifts.length===0&&<small>{draft?'No shifts':!calendar?(error?'Unavailable':'Loading…'):calendar.days[day]?.error?'Unavailable':calendar.days[day]?.synced?'Off':importsPaused?'Unpublished':'Not synced'}</small>}
       {Object.entries(requestStatus).map(([status,label])=>{
        const count=requests.filter(request=>request.status===status).length
@@ -119,6 +124,7 @@ export function StaffScheduleCalendar({location,date,editing,disabled,refresh,im
     })}
    </div>
   </div>
+  {children}
   {mode==='month'&&!editing&&selectedShifts.length>0&&<details className="staff-calendar-selected-shifts" open>
    <summary>Shifts · {dateLabel(date,true)}</summary>
    <ul>{selectedShifts.map(shift=><li key={shift.id}>

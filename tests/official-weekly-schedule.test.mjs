@@ -7,6 +7,7 @@ const location='10000000-0000-0000-0000-000000000001'
 const manager='20000000-0000-0000-0000-000000000001'
 const employee='20000000-0000-0000-0000-000000000002'
 const nextMonday="(date_trunc('week',now() at time zone 'America/Chicago')::date+7)"
+const availabilityAccess=readFileSync('supabase/migrations/20261210190000_schedule_availability_access.sql','utf8')
 const calendarMigration=readFileSync('supabase/migrations/20261210170000_staff_schedule_calendar.sql','utf8')
 const missingSalesMigration=readFileSync('supabase/migrations/20261210180000_missing_closeout_sales_progress.sql','utf8')
 const manualImports=readFileSync('supabase/migrations/20261210160000_manual_7shifts_imports.sql','utf8')
@@ -36,6 +37,7 @@ try{
   create table public.locations(id uuid primary key);
   create table public.profiles(id uuid,full_name text);
   create table public.location_memberships(location_id uuid,user_id uuid,status text,role text default 'server');
+  create table public.team_schedule_links(location_id uuid,user_id uuid,employee_key text);
   create table public.home_schedule_cache(location_id uuid,schedule_date date,rows jsonb,synced_at timestamptz,last_error text,
    primary key(location_id,schedule_date));
   create table public.crew_schedule_overrides(location_id uuid,business_date date,rows jsonb,upstream_rows jsonb,upstream_error text,primary key(location_id,business_date));
@@ -198,7 +200,12 @@ try{
  await addCloseout('missed','submitted')
  assert.deepEqual(await getMissing(),[])
  assert.equal(await getScore(),100)
+ await db.exec(availabilityAccess)
+ await db.query("insert into public.team_schedule_links values($1,$2,'123'),($1,$3,'456'),($4,$2,'789'),($1,$2,'app:manual')",
+  [location,employee,manager,crypto.randomUUID()])
+ assert.deepEqual((await db.query("select schedule_availability_links($1) as links",[location])).rows[0].links,{'123':employee})
  await db.query("select set_config('test.actor',$1,false)",[employee])
+ await assert.rejects(db.query("select schedule_availability_links($1)",[location]),/Management schedule access required/)
  assert.deepEqual((await getCalendar()).requests.map(request=>request.status).sort(),['pending','rejected'])
  await assert.rejects(db.query("select schedule_employee_performance($1,$2)",[location,manager]),/Management schedule access required/)
  await assert.rejects(db.query("select schedule_shift_presets($1)",[location]),/Management schedule access required/)
