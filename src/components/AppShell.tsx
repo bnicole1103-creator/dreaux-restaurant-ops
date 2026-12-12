@@ -98,7 +98,7 @@ export function AppShell({
   const floorWorkspace = pathname === '/floor'
   const pageAccess=useAppAccess()
   const [refreshVersion,setRefreshVersion]=useState(0)
-  const refreshPage=useCallback(()=>setRefreshVersion(version=>version+1),[])
+  const refreshPage=useCallback(()=>{if(floorWorkspace){window.dispatchEvent(new Event('reservations-changed'));return}setRefreshVersion(version=>version+1)},[floorWorkspace])
   const pageKey=(pathname.startsWith('/preshift/')?'/preshift':pathname)+':'+refreshVersion
   const [more, setMore] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
