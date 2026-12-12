@@ -761,39 +761,19 @@ const [partySize, setPartySize] = useState(1)
     const reservationDate =
       serviceDay()
 
-    const { data, error: reservationError } =
-      await supabase
-        .from('reservations')
-        .select(`
-          id,
-          reservation_time,
-          guest_name,
-          party_size,
-          phone,
-          email,
-          table_id,
-          table_name,
-          table_ids,
-          status,
-          occasion,
-          is_birthday,
-          is_vip,
-          notes,
-          assigned_server_id,
-          edit_version,
-          cancellation_cleared_at,
-          placement_locked
-        `)
-        .eq('location_id', locationIdValue)
-        .eq('reservation_date', reservationDate)
-        .order('reservation_time')
+    const fields = 'id,reservation_time,guest_name,party_size,phone,email,table_id,table_name,table_ids,status,occasion,is_birthday,is_vip,notes,assigned_server_id,edit_version,cancellation_cleared_at'
+    const selectBookings=(columns:string)=>supabase.from('reservations').select(columns)
+      .eq('location_id',locationIdValue).eq('reservation_date',reservationDate).order('reservation_time')
+    const initial=await selectBookings(fields+',placement_locked')
+    // Older database releases continue to show the reservation list while the migration rolls out.
+    const {data,error:reservationError}=initial.error?.code==='42703' ? await selectBookings(fields) : initial
 
     if (reservationError) {
       setError(reservationError.message)
       return
     }
 
-    const bookings = (data ?? []) as ReservationRecord[]
+    const bookings = (data ?? []) as unknown as ReservationRecord[]
     setCanceledBookings(bookings.filter(booking=>isCanceledReservation(booking.status)&&!booking.cancellation_cleared_at))
     setReservations(activeReservations(bookings))
   }
@@ -2005,7 +1985,7 @@ const [partySize, setPartySize] = useState(1)
         const result=await supabase.rpc('floor_reservation_placement_lock',{p_location_id:locationId,p_id:id,p_version:row.edit_version,p_locked:locked})
         if(result.error)throw result.error
         notifyReservationsChanged();await loadReservations(locationId);setFloorNotice(locked?'Table placement locked.':'Table placement unlocked.')
-      }catch(error){setError((error as Error).message)}finally{setSaving(false)}}}
+      }catch(error){const failure=error as {code?:string;message?:string};setError(failure.code==='PGRST202'?'Placement locking is waiting for the database update.':failure.message||'Could not update the placement lock.')}finally{setSaving(false)}}}
       canSeat={activeShift?.status==='open'&&activeShift.shift_date===floorDay} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onUnseat={unseatParty} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];const t=tables.find(t=>t.id===p.primaryTableId)??tables.find(t=>t.id===ids[0]);if(t){setSelectedTableIds([t.id]);setActiveRoomId(t.room_id);setTableTransfer({sessionId:"",tableId:""});setShowTablePanel(true)}}}/>}
       <section className="floor-workspace-panel floor-map-workspace" aria-label="Floor map" tabIndex={-1} ref={assignmentMapRef}>
         {tableTransfer.sessionId && <div className="floor-booking-assignment">
