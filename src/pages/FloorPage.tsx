@@ -1,3 +1,4 @@
+import { ReservationQrButton } from '../components/ReservationQrButton'
 import { floorSeatingErrorMessage } from '../lib/floorSeatingError'
 import {shiftClock} from '../lib/calendarDates'
 import {TaskDialog} from '../components/TaskDialog'
@@ -1933,6 +1934,7 @@ const [partySize, setPartySize] = useState(1)
         <AccessSection page="floor" section="reservations"><ReservationCapacityPlanner location={locationId} initialDate={activeShift?.shift_date??serviceDay()}/></AccessSection>
         {floorAccess.can('floor','sections')&&<button type="button" aria-expanded={floorView==='sections'} onClick={()=>setFloorView(floorView==='sections'?'map':'sections')}>Sections ▾</button>}
         <button type="button" disabled={saving||activeShift?.status==='open'} onClick={()=>{setError('');setShowShiftPanel(true)}}>{activeShift?.status==='open'?'Shift open':'Open shift'}</button>
+        <ReservationQrButton />
         <WalkinPanel locationId={locationId} refreshKey={walkinRefresh} onSeat={row=>{setSeatReservationId('');setFloorView('map');setPendingWalkin(row);setGuestName(row.guest_name);setGuestPhone(row.phone);setGuestEmail(row.email);setPartySize(row.party_size);setSelectedTableIds([]);setShowSeatPanel(true)}} />
         <button type="button" aria-expanded={floorView==='overview'} onClick={()=>setFloorView(floorView==='overview'?'map':'overview')}>Schedule & covers</button>
 
