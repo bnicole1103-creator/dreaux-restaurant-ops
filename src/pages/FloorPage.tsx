@@ -6,13 +6,13 @@ import {ClearReservationButton} from '../components/ClearReservationButton'
 import {watchReservations} from '../lib/reservationRefresh'
 import {ServerWorkload} from '../components/ServerWorkload'
 import {replanReservations} from '../lib/reservationPlanning'
-import {capacityClock,type CapacityData,type CapacityBooking} from '../lib/reservationCapacity'
+import {type CapacityData,type CapacityBooking} from '../lib/reservationCapacity'
 import {FloorGuestSidebar} from '../components/FloorGuestSidebar'
 import {TableMapChoice} from '../components/TableMapChoice'
 import {PartySizeInput} from '../components/PartySizeInput'
 import './FloorPhone.css'
 import {ReservationEntryHistory} from '../components/ReservationEntryHistory'
-import {useLocation} from 'react-router-dom'
+import {useLocation,useNavigate} from 'react-router-dom'
 import {ReservationGuestInfo} from '../components/ReservationGuestInfo'
 import {suggestTableGroups} from '../lib/seatingSuggestions'
 import {ReservationCapacityPlanner} from '../components/ReservationCapacityPlanner'
@@ -110,6 +110,7 @@ type ActiveTableSession = {
 
 
 type ReservationRecord = {
+  placement_locked?: boolean
   cancellation_cleared_at?: string | null
   table_ids: string[]
   assigned_server_id: string | null
@@ -168,6 +169,7 @@ type RotationLogEntry = {
 
 export function FloorPage() {
  const seatingRoute=useLocation()
+ const navigate=useNavigate()
  const floorAccess=useAppAccess()
  const [floorView,setFloorView]=useState<'map'|'sections'|'overview'|'tools'|'rooms'>('map')
   const [seatReservationId,setSeatReservationId]=useState('')
@@ -476,11 +478,50 @@ const [partySize, setPartySize] = useState(1)
   }, [locationId, floorDay])
 
   async function loadFloorShifts(loc: string, date: string, signal=AbortSignal.timeout(12000)): Promise<Shift[]> {
-    const r=await supabase.from('shifts').select('id,organization_id,location_id,shift_date,shift_name,status').eq('location_id',loc).eq('shift_date',date).in('status',['scheduled','open','closed']).order('created_at').abortSignal(signal)
+    const r=await supabase.rpc('floor_current_shifts',{p_location_id:loc}).abortSignal(signal)
+    if (r.error?.code==='PGRST202') {
+      const fallback=await supabase.from('shifts').select('id,organization_id,location_id,shift_date,shift_name,status')
+        .eq('location_id',loc).eq('shift_date',date).in('status',['scheduled','open','closed']).order('created_at').abortSignal(signal)
+      if(fallback.error)throw fallback.error
+      return ((fallback.data??[]) as Shift[]).sort((a,b)=>Number(b.status==='open')-Number(a.status==='open')||
+        Number(b.status==='scheduled')-Number(a.status==='scheduled'))
+    }
     if(r.error)throw r.error
     return ((r.data ?? []) as Shift[]).sort((a,b)=>({open:0,scheduled:1,closed:2,cancelled:3}[a.status]-{open:0,scheduled:1,closed:2,cancelled:3}[b.status]))
   }
-  function beginReservationSeating(reservation:ReservationRecord){setSeatReservationId(reservation.id);setPendingWalkin(null);setGuestName(reservation.guest_name);setGuestPhone(reservation.phone??'');setGuestEmail(reservation.email??'');setPartySize(reservation.party_size);setSelectedTableIds(reservation.table_ids?.length?reservation.table_ids:reservation.table_id?[reservation.table_id]:[]);setSeatServerId(reservation.assigned_server_id??'');setShowReservationsPanel(false);setShowSeatPanel(true)}
+  function assignedTables(reservation: ReservationRecord) {
+    if(reservation.table_ids?.length)return reservation.table_ids
+    if(reservation.table_id)return [reservation.table_id]
+    const matches=tables.filter(table=>table.table_name===reservation.table_name)
+    return matches.length===1?[matches[0].id]:[]
+  }
+
+  function showReservationTables(reservation: ReservationRecord) {
+    const ids=assignedTables(reservation)
+    const first=tables.find(table=>ids.includes(table.id))
+    if(first)setActiveRoomId(first.room_id)
+    setSelectedTableIds(ids)
+    setFloorView('map')
+    setShowReservationsPanel(false)
+    if(first)assignmentMapRef.current?.focus()
+  }
+
+  function beginReservationSeating(reservation: ReservationRecord) {
+    if(activeShift?.status!=='open'){
+      setError('')
+      setShowShiftPanel(true)
+      return
+    }
+    showReservationTables(reservation)
+    setSeatReservationId(reservation.id)
+    setPendingWalkin(null)
+    setGuestName(reservation.guest_name)
+    setGuestPhone(reservation.phone??'')
+    setGuestEmail(reservation.email??'')
+    setPartySize(reservation.party_size)
+    setSeatServerId(reservation.assigned_server_id??'')
+    setShowSeatPanel(true)
+  }
   function openSeating() {
     if(activeShift?.status!=='open'){setError('Open the shift before seating guests. You can assign sections while it is scheduled or closed.');return}
     const servers=[...new Set(selectedTableIds.map(id=>assignments.find(a=>a.table_id===id)?.server_id).filter(Boolean))]
@@ -718,7 +759,7 @@ const [partySize, setPartySize] = useState(1)
 
   async function loadReservations(locationIdValue: string) {
     const reservationDate =
-      reservationToday()
+      serviceDay()
 
     const { data, error: reservationError } =
       await supabase
@@ -740,7 +781,8 @@ const [partySize, setPartySize] = useState(1)
           notes,
           assigned_server_id,
           edit_version,
-          cancellation_cleared_at
+          cancellation_cleared_at,
+          placement_locked
         `)
         .eq('location_id', locationIdValue)
         .eq('reservation_date', reservationDate)
@@ -826,7 +868,7 @@ const [partySize, setPartySize] = useState(1)
     return (
       reservations.find(
         (reservation) =>
-          (reservation.table_ids??(reservation.table_id?[reservation.table_id]:[])).includes(tableId) &&
+          assignedTables(reservation).includes(tableId) &&
           !['cancelled', 'canceled', 'seated','no_show','completed'].includes(
             reservation.status.toLowerCase(),
           ),
@@ -924,12 +966,13 @@ const [partySize, setPartySize] = useState(1)
   useEffect(()=>{let live=true;setApprovedSeatGroups([]);setSeatGroupError('');if(!showSeatPanel||!locationId||!activeShift?.shift_date)return;
     void Promise.resolve(supabase.rpc('reservation_capacity_load',{p_location_id:locationId,p_day:activeShift.shift_date})).then(r=>{if(!live)return;if(r.error){setSeatGroupError('Joined-table options could not load. Single-table suggestions remain available.');return}if(r.data?.configured&&Array.isArray(r.data.config?.joinGroups))setApprovedSeatGroups(r.data.config.joinGroups)}).catch(()=>{if(live)setSeatGroupError('Joined-table options could not load. Single-table suggestions remain available.')});return()=>{live=false}
   },[showSeatPanel,locationId,activeShift?.shift_date,reservationRevision])
-  useEffect(()=>{const params=new URLSearchParams(seatingRoute.search),id=params.get('seatReservation');if(!id||!locationId||!shifts.length)return;const shift=shifts.find(s=>s.shift_date===reservationToday()&&s.status==='open');if(!shift){setError('Open today’s service on Floor before seating this reservation.');return}if(activeShiftId!==shift.id){setActiveShiftId(shift.id);return}const row=reservations.find(r=>r.id===id);if(!row)return;if(['cancelled','canceled','no_show','seated','completed'].includes(row.status)){setError('This reservation is not available for seating. Refresh or correct its status first.');return}beginReservationSeating(row);params.delete('seatReservation');window.history.replaceState(window.history.state,'',window.location.pathname+(params.size?'?'+params.toString():''))},[locationId,shifts,activeShiftId,reservations,seatingRoute.search])
+  useEffect(()=>{const params=new URLSearchParams(seatingRoute.search),id=params.get('seatReservation');if(!id||!locationId||!shifts.length)return;const shift=shifts.find(s=>s.shift_date===floorDay&&s.status==='open');if(!shift){setError('Open today’s service on Floor before seating this reservation.');return}if(activeShiftId!==shift.id){setActiveShiftId(shift.id);return}const row=reservations.find(r=>r.id===id);if(!row)return;if(['cancelled','canceled','no_show','seated','completed'].includes(row.status)){setError('This reservation is not available for seating. Refresh or correct its status first.');return}beginReservationSeating(row);params.delete('seatReservation');navigate({pathname:seatingRoute.pathname,search:params.toString(),hash:seatingRoute.hash},{replace:true})},[locationId,shifts,activeShiftId,reservations,seatingRoute.search,seatingRoute.pathname,seatingRoute.hash,navigate,floorDay])
   function beginTableAssignment(reservation: ReservationRecord) {
-    const tableIds = reservation.table_ids?.length ? reservation.table_ids : reservation.table_id ? [reservation.table_id] : []
+    const tableIds = assignedTables(reservation)
     const firstTable = tables.find(table => table.id === tableIds[0])
     setTableAssignmentError('')
-    setTableAssignmentDraft({reservation, tableIds: []})
+    setTableAssignmentDraft({reservation, tableIds})
+    setFloorView('map')
     if (firstTable) setActiveRoomId(firstTable.room_id)
     assignmentMapRef.current?.focus()
   }
@@ -1332,10 +1375,9 @@ const [partySize, setPartySize] = useState(1)
     const loaded=await supabase.rpc('reservation_capacity_load',{p_location_id:locationId,p_day:activeShift?.shift_date??reservationToday()});if(loaded.error)throw loaded.error
     const capacity=loaded.data as CapacityData
     const remaining={...capacity,bookings:capacity.bookings.filter(row=>row.id!==reservationId)}
-    const candidate:CapacityBooking={id:'seating-candidate',name:guestName||'Arriving party',party:covers,start:capacity.now,end:Math.max(capacity.close,capacity.now+capacity.config.duration),tableIds,room:'',version:0,live:true}
+    const candidate:CapacityBooking={id:'seating-candidate',name:guestName||'Arriving party',party:covers,start:capacity.now,end:capacity.now+capacity.config.duration,tableIds,room:'',version:0,live:true}
     const plan=replanReservations(remaining,candidate)
-    const affected=capacity.bookings.filter(row=>!row.live&&row.id!==reservationId&&row.start!=null&&row.start>=capacity.now&&row.tableIds.some(id=>tableIds.includes(id)))
-    if(!plan.ok&&affected.length&&!window.confirm('Seat this party and keep these upcoming reservations saved with tables pending?\n'+affected.map(row=>row.name+' · '+capacityClock(row.start!)+' · '+row.party+' guests').join('\n')))throw Error('Seating canceled. The reservations and table assignments were kept.')
+
     const r=await supabase.rpc('floor_seat_replanned',{p_payload:{...payload,p_request_id:seatingRequest.current.id},p_day:capacity.day,p_fingerprint:capacity.fingerprint,p_assignments:plan.ok?plan.assignments:null});if(r.error)throw r.error
     const changes=(r.data?.table_changes??[]) as {name:string;to:string[]}[]
     const changed=changes.map(row=>row.name+': '+(row.to.length?row.to.map(id=>tables.find(t=>t.id===id)?.table_name??id).join(' + '):'tables pending')).join('; ')
@@ -1920,7 +1962,7 @@ const [partySize, setPartySize] = useState(1)
         {arrangeMode&&<button type="button" onClick={()=>setArrangeMode(false)}>Done arranging</button>}
       </nav>
       <FloorFloatingPanel wide title="Schedule & covers" open={floorView==='overview'} onClose={()=>setFloorView('map')}>
-      <div className="floor-top-status"><AccessSection page="floor" section="schedule"><FloorScheduleBox compact location={locationId} date={activeShift?.shift_date??serviceDay()}/></AccessSection><LiveSeatingFinder location={locationId} canSeat={!saving&&activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onShow={ids=>{setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);setFloorView('map')}} onSeat={(ids,party)=>{if(activeShift?.status!=='open'||activeShift.shift_date!==reservationToday()){setError('Open today’s shift before seating.');return}if((pendingWalkin||seatReservationId||guestName||guestPhone||guestEmail)&&!window.confirm('Replace the current seating draft with this new party?'))return;setPendingWalkin(null);setSeatReservationId('');setGuestName('');setGuestPhone('');setGuestEmail('');setPartySize(party);setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);const servers=[...new Set(ids.map(id=>assignments.find(a=>a.table_id===id)?.server_id).filter(Boolean))];setSeatServerId(servers.length===1?servers[0]??'':'');setFloorView('map');setShowReservationsPanel(false);setShowSeatPanel(true)}}/></div>
+      <div className="floor-top-status"><AccessSection page="floor" section="schedule"><FloorScheduleBox compact location={locationId} date={activeShift?.shift_date??serviceDay()}/></AccessSection><LiveSeatingFinder location={locationId} canSeat={!saving&&activeShift?.status==='open'&&activeShift.shift_date===floorDay} onShow={ids=>{setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);setFloorView('map')}} onSeat={(ids,party)=>{if(activeShift?.status!=='open'||activeShift.shift_date!==floorDay){setError('Open today’s shift before seating.');return}if((pendingWalkin||seatReservationId||guestName||guestPhone||guestEmail)&&!window.confirm('Replace the current seating draft with this new party?'))return;setPendingWalkin(null);setSeatReservationId('');setGuestName('');setGuestPhone('');setGuestEmail('');setPartySize(party);setSelectedTableIds(ids);const table=tables.find(t=>t.id===ids[0]);if(table)setActiveRoomId(table.room_id);const servers=[...new Set(ids.map(id=>assignments.find(a=>a.table_id===id)?.server_id).filter(Boolean))];setSeatServerId(servers.length===1?servers[0]??'':'');setFloorView('map');setShowReservationsPanel(false);setShowSeatPanel(true)}}/></div>
         <ServerWorkload servers={rotationServers} parties={activeSessions} name={memberName}/>
       </FloorFloatingPanel>
       <FloorFloatingPanel title="Rooms & layout" open={floorView==='rooms'} onClose={()=>setFloorView('map')}><button type="button" disabled={!activeRoomId} onClick={()=>{setAddTableError('');setShowAddTablePanel(true);setFloorView('map')}}>+ Add table</button>
@@ -1957,7 +1999,14 @@ const [partySize, setPartySize] = useState(1)
       )}
 
       <div className="floor-map-and-guests">
-      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={reservationToday()} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft||!!tableTransfer.sessionId} assignDisabled={arrangeMode||!!tableAssignmentDraft||!!tableTransfer.sessionId} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}} canSeat={activeShift?.status==='open'&&activeShift.shift_date===reservationToday()} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onUnseat={unseatParty} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];const t=tables.find(t=>t.id===p.primaryTableId)??tables.find(t=>t.id===ids[0]);if(t){setSelectedTableIds([t.id]);setActiveRoomId(t.room_id);setTableTransfer({sessionId:"",tableId:""});setShowTablePanel(true)}}}/>}
+      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={floorDay} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft||!!tableTransfer.sessionId} assignDisabled={arrangeMode||!!tableAssignmentDraft||!!tableTransfer.sessionId} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}}
+      onViewTable={id=>{const row=reservations.find(r=>r.id===id);if(row){showReservationTables(row);setShowTablePanel(assignedTables(row).length===1)}}}
+      onLock={async(id,locked)=>{const row=reservations.find(r=>r.id===id);if(!row||saving)return;setSaving(true);setError('');try{
+        const result=await supabase.rpc('floor_reservation_placement_lock',{p_location_id:locationId,p_id:id,p_version:row.edit_version,p_locked:locked})
+        if(result.error)throw result.error
+        notifyReservationsChanged();await loadReservations(locationId);setFloorNotice(locked?'Table placement locked.':'Table placement unlocked.')
+      }catch(error){setError((error as Error).message)}finally{setSaving(false)}}}
+      canSeat={activeShift?.status==='open'&&activeShift.shift_date===floorDay} onAdd={()=>setManualReservation(true)} onManage={()=>{setSidebarReservationId('');setShowReservationsPanel(true)}} onDetails={id=>{setSidebarReservationId(id);setShowReservationsPanel(true)}} onSeat={id=>{const r=reservations.find(r=>r.id===id);if(r)beginReservationSeating(r)}} onUnseat={unseatParty} onParty={id=>{const p=activeSessions.find(p=>p.id===id);if(!p)return;const ids=p.tableIds.length?p.tableIds:[p.primaryTableId];const t=tables.find(t=>t.id===p.primaryTableId)??tables.find(t=>t.id===ids[0]);if(t){setSelectedTableIds([t.id]);setActiveRoomId(t.room_id);setTableTransfer({sessionId:"",tableId:""});setShowTablePanel(true)}}}/>}
       <section className="floor-workspace-panel floor-map-workspace" aria-label="Floor map" tabIndex={-1} ref={assignmentMapRef}>
         {tableTransfer.sessionId && <div className="floor-booking-assignment">
           <strong>Move seated party{movingParty ? ` · ${movingParty.guestName || 'Walk-in'} · ${movingParty.partySize} guests` : ''}</strong>
@@ -2116,7 +2165,7 @@ const [partySize, setPartySize] = useState(1)
               }}
               disabled={tableAssignmentSaving || (!!tableTransfer.sessionId && (saving || !movingParty || !!activeSession || table.seat_count < movingParty.partySize))}
               onClick={() => {
-                if (suppressTableClick.current) return
+                if (suppressTableClick.current) {suppressTableClick.current=false;return}
                 if (tableTransfer.sessionId) {
                   setTableTransferError('')
                   setTableTransfer({ sessionId: tableTransfer.sessionId, tableId: table.id })
@@ -2407,7 +2456,7 @@ const [partySize, setPartySize] = useState(1)
                 {selectedSeatCount}<ScreenText id="FloorPage.1e21c88bc28cc5d3"> seats ·</ScreenText>{' '}
                 {reservations
                   .filter((reservation) =>
-                    (reservation.table_ids??(reservation.table_id?[reservation.table_id]:[])).some(id=>selectedTableIds.includes(id)),
+                    assignedTables(reservation).some(id=>selectedTableIds.includes(id)),
                   )
                   .reduce(
                     (total, reservation) =>
@@ -3447,7 +3496,7 @@ const [partySize, setPartySize] = useState(1)
       )}
 
       {showSeatPanel && (
-        <FloorFloatingPanel title="Seat guests" open onClose={()=>{if(!saving)setShowSeatPanel(false)}}><p>Confirm the party, then choose its table below. Occupied tables cannot be selected here. Check upcoming reservations before confirming.</p><TableMapChoice location={locationId} selected={selectedTableIds} onChange={setSelectedTableIds} disabled={saving} onTablesChanged={()=>void loadFloorTablesForCorrection()}/><details><summary>Suggested tables & combinations</summary><p>Smallest fitting single tables or saved same-room combinations. Occupied tables and other assigned reservations are excluded. Confirm readiness and upcoming bookings.</p>{seatGroupError&&<p role="alert">{seatGroupError}</p>}{seatingSuggestions.map(group=>{const ids=group.map(t=>t.id);return <button type="button" key={[...ids].sort().join(':')} disabled={saving} onClick={()=>{setSelectedTableIds(ids);const servers=[...new Set(ids.map(id=>assignments.find(a=>a.table_id===id)?.server_id).filter(Boolean))];setSeatServerId(servers.length===1?servers[0]??'':'')}}>{group.map(t=>t.table_name).join(' + ')} · {group.reduce((n,t)=>n+t.seat_count,0)} seats{group.length>1?' · Approved combination':''}</button>})}{!seatingSuggestions.length&&<p>No fitting suggestion in this room. Check another room or review saved combinations in Capacity & availability.</p>}</details><label>Room<select value={activeRoomId} disabled={saving} onChange={e=>setActiveRoomId(e.target.value)}>{rooms.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(95px,1fr))',gap:8,margin:'12px 0'}}>{tables.filter(t=>t.room_id===activeRoomId).sort((a,b)=>a.table_name.localeCompare(b.table_name,undefined,{numeric:true})).map(t=>{const occupied=activeSessions.some(session=>session.tableIds.includes(t.id));return <button type="button" key={t.id} disabled={saving||occupied} aria-pressed={selectedTableIds.includes(t.id)} onClick={()=>{toggleTable(t.id);const server=assignments.find(a=>a.table_id===t.id)?.server_id;if(!seatServerId&&server)setSeatServerId(server)}} style={{outline:selectedTableIds.includes(t.id)?'3px solid currentColor':undefined}}>{t.table_name} · {t.seat_count} seats{occupied?' · Occupied':''}</button>})}</div><p role="status">{selectedTables.map(t=>t.table_name).join(' + ')||'Choose a table'} · {selectedTables.reduce((sum,t)=>sum+t.seat_count,0)} selected seats for {partySize} guests</p>
+        <FloorFloatingPanel title="Seat guests" open onClose={()=>{if(!saving)setShowSeatPanel(false)}}><p>Confirm the party and tables. Overlapping unlocked bookings may move. Locked placements and occupied tables are protected.</p><TableMapChoice location={locationId} selected={selectedTableIds} onChange={setSelectedTableIds} disabled={saving} onTablesChanged={()=>void loadFloorTablesForCorrection()}/><details><summary>Suggested tables & combinations</summary><p>Smallest fitting single tables or saved same-room combinations. Occupied tables and other assigned reservations are excluded. Confirm readiness and upcoming bookings.</p>{seatGroupError&&<p role="alert">{seatGroupError}</p>}{seatingSuggestions.map(group=>{const ids=group.map(t=>t.id);return <button type="button" key={[...ids].sort().join(':')} disabled={saving} onClick={()=>{setSelectedTableIds(ids);const servers=[...new Set(ids.map(id=>assignments.find(a=>a.table_id===id)?.server_id).filter(Boolean))];setSeatServerId(servers.length===1?servers[0]??'':'')}}>{group.map(t=>t.table_name).join(' + ')} · {group.reduce((n,t)=>n+t.seat_count,0)} seats{group.length>1?' · Approved combination':''}</button>})}{!seatingSuggestions.length&&<p>No fitting suggestion in this room. Check another room or review saved combinations in Capacity & availability.</p>}</details><label>Room<select value={activeRoomId} disabled={saving} onChange={e=>setActiveRoomId(e.target.value)}>{rooms.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(95px,1fr))',gap:8,margin:'12px 0'}}>{tables.filter(t=>t.room_id===activeRoomId).sort((a,b)=>a.table_name.localeCompare(b.table_name,undefined,{numeric:true})).map(t=>{const occupied=activeSessions.some(session=>session.tableIds.includes(t.id));return <button type="button" key={t.id} disabled={saving||occupied} aria-pressed={selectedTableIds.includes(t.id)} onClick={()=>{toggleTable(t.id);const server=assignments.find(a=>a.table_id===t.id)?.server_id;if(!seatServerId&&server)setSeatServerId(server)}} style={{outline:selectedTableIds.includes(t.id)?'3px solid currentColor':undefined}}>{t.table_name} · {t.seat_count} seats{occupied?' · Occupied':''}</button>})}</div><p role="status">{selectedTables.map(t=>t.table_name).join(' + ')||'Choose a table'} · {selectedTables.reduce((sum,t)=>sum+t.seat_count,0)} selected seats for {partySize} guests</p>
             <p data-design-block="copy.b78f32efa3eeed28.10" className="eyebrow"><ScreenText id="FloorPage.7699845ffa5f9e0f">Seat Guests</ScreenText></p>{error && <p data-design-block="copy.83c54cb8d7aa1605.2" role="alert">{error}</p>}
 
             <h2 data-design-block="copy.2e495f44a1c1f630.11">

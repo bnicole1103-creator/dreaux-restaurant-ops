@@ -1,7 +1,7 @@
 import { reservationSeatingRank, type SeatingPreference } from './reservationSeating'
 export type CapacityBlock={id:string;scope:string;reason:string;starts_at:string;ends_at:string;tableIds:string[];room_id?:string;section_id?:string;version:number}
 export type CapacityTable={id:string;name:string;seats:number;room:string;roomName:string}
-export type CapacityBooking={id:string;name:string;party:number;start:number|null;end:number|null;tableIds:string[];room:string;version:number;live?:boolean;source?:string;seating?:SeatingPreference}
+export type CapacityBooking={id:string;name:string;party:number;start:number|null;end:number|null;tableIds:string[];room:string;version:number;live?:boolean;locked?:boolean;source?:string;seating?:SeatingPreference}
 export type CapacityConfig={duration:number;buffer:number;step:number;open:string;close:string;closed:boolean;joinGroups:string[][];blockedTables:string[]}
 export type CapacityData={day:string;now:number;open:number;close:number;configured:boolean;config:CapacityConfig;tables:CapacityTable[];bookings:CapacityBooking[];fingerprint:string;canManage:boolean;organization:string;blocks?:CapacityBlock[];sections?:{id:string;name:string;tableIds:string[]}[];slots:{value:number;label:string}[]}
 export const capacityClock=(minute:number)=>new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',hour:'numeric',minute:'2-digit',hour12:true}).format(new Date(minute*60000))
@@ -17,7 +17,7 @@ export function planCapacity(data:CapacityData,candidate?:CapacityBooking,maxNod
   if(!Number.isInteger(row.party)||row.party<1||row.start==null||row.end==null||row.end<=row.start)return fail(`${row.name}: add a valid party size and time before finding availability.`)
   const fits=(ids:string[])=>ids.length>0&&new Set(ids).size===ids.length&&ids.every(id=>byId.has(id))&&ids.reduce((sum,id)=>sum+byId.get(id)!.seats,0)>=row.party&&(!row.room||ids.every(id=>{const t=byId.get(id)!;return t.room===row.room||t.roomName.toLowerCase()===row.room.toLowerCase()}))
   const blocked=(ids:string[])=>data.blocks?.some(b=>row.start!<Date.parse(b.ends_at)/60000&&Date.parse(b.starts_at)/60000<row.end!+data.config.buffer&&(b.scope==='day'||ids.some(id=>b.tableIds.includes(id))));
-  const flexible=reassignFuture&&!row.live&&row.start!>=data.now&&row.id!==candidate?.id;
+  const flexible=reassignFuture&&!row.live&&!row.locked&&row.start!>=data.now&&row.id!==candidate?.id;
   const sets=row.tableIds.length&&!flexible?[row.tableIds]:[...(row.tableIds.length?[row.tableIds]:[]),...tables.map(t=>[t.id]),...data.config.joinGroups];
   const same=(a:string[],b:string[])=>a.length===b.length&&a.every(id=>b.includes(id));
   const rank=(ids:string[])=>row.seating?reservationSeatingRank(ids.map(id=>byId.get(id)!),row.party,row.seating):0
