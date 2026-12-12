@@ -261,6 +261,9 @@ export function FloorPage() {
 
   const [tableCheckSnoozes, setTableCheckSnoozes] = useState<Record<string, number>>({})
   const [clockTick, setClockTick] = useState(Date.now())
+  const floorDay = serviceDay(new Date(clockTick))
+  const shiftOpening = useRef(false)
+  const shiftRevision = useRef(0)
 
   const [scheduleRefresh,setScheduleRefresh]=useState(0)
   const [sectionPlans,setSectionPlans]=useState<SectionPlan[]>([])
@@ -366,7 +369,7 @@ const [partySize, setPartySize] = useState(1)
 
           loadLocationTeam(location.id,signal),
 
-          loadFloorShifts(location.id,signal),
+          loadFloorShifts(location.id,serviceDay(),signal),
         ])
 
         if(controller.signal.aborted)return
@@ -436,8 +439,43 @@ const [partySize, setPartySize] = useState(1)
     }
   }, [activeShiftId, locationId])
 
-  async function loadFloorShifts(loc: string,signal=AbortSignal.timeout(12000)): Promise<Shift[]> {
-    const date=serviceDay()
+  useEffect(() => {
+    if (!locationId) return
+    let request: AbortController | undefined
+    async function refreshShifts() {
+      if (shiftOpening.current || document.visibilityState !== 'visible') return
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      const day = serviceDay()
+      const revision = shiftRevision.current
+      try {
+        const next = await loadFloorShifts(locationId, day, AbortSignal.any([
+          controller.signal, AbortSignal.timeout(12000),
+        ]))
+        if (controller.signal.aborted || shiftOpening.current || revision !== shiftRevision.current || day !== serviceDay()) return
+        setShifts(next)
+        setActiveShiftId(current => next.some(shift => shift.id === current) ? current : next[0]?.id ?? '')
+      } catch {
+        // Keep the current-day view available. Open Shift also checks the server before saving.
+      }
+    }
+    function onForeground() {
+      if (document.visibilityState !== 'visible') return
+      setClockTick(Date.now())
+      void refreshShifts()
+    }
+    void refreshShifts()
+    window.addEventListener('focus', onForeground)
+    document.addEventListener('visibilitychange', onForeground)
+    return () => {
+      request?.abort()
+      window.removeEventListener('focus', onForeground)
+      document.removeEventListener('visibilitychange', onForeground)
+    }
+  }, [locationId, floorDay])
+
+  async function loadFloorShifts(loc: string, date: string, signal=AbortSignal.timeout(12000)): Promise<Shift[]> {
     const r=await supabase.from('shifts').select('id,organization_id,location_id,shift_date,shift_name,status').eq('location_id',loc).eq('shift_date',date).in('status',['scheduled','open','closed']).order('created_at').abortSignal(signal)
     if(r.error)throw r.error
     return ((r.data ?? []) as Shift[]).sort((a,b)=>({open:0,scheduled:1,closed:2,cancelled:3}[a.status]-{open:0,scheduled:1,closed:2,cancelled:3}[b.status]))
@@ -852,9 +890,8 @@ const [partySize, setPartySize] = useState(1)
       ) ?? null
     : null
 
-  const activeShift = shifts.find(
-    (shift) => shift.id === activeShiftId,
-  )
+  const floorShifts = shifts.filter(shift => shift.shift_date === floorDay)
+  const activeShift = floorShifts.find(shift => shift.id === activeShiftId)
   const rosterDay=activeShift?.shift_date??serviceDay()
   const rosterKey=locationId+':'+rosterDay
   const [legendRoster,setLegendRoster]=useState<{key:string;hours:Record<string,string[]>}>({key:'',hours:{}})
@@ -1737,26 +1774,48 @@ const [partySize, setPartySize] = useState(1)
   }
 
   async function handleCreateShift() {
-    if (!locationId || saving) return
+    if (!locationId || saving || shiftOpening.current) return
+
+    shiftOpening.current = true
+    shiftRevision.current++
 
     try {
       setSaving(true)
       setError('')
-      const {data,error:openError}=await supabase.rpc('floor_open_shift',{
-        p_location_id:locationId,
-        p_shift_id:activeShift?.status==='scheduled'?activeShift.id:null,
-        p_shift_name:newShiftName
-      })
-      if(openError)throw openError
-      const shift=data as Shift
-      setShifts(current=>current.some(row=>row.id===shift.id)
-        ?current.map(row=>row.id===shift.id?shift:row)
-        :[...current,shift])
+      const day = serviceDay()
+      const latest = await loadFloorShifts(locationId, day)
+      const selected = latest.find(row => row.id === activeShiftId)
+      if (activeShift?.status === 'scheduled' && activeShift.shift_date === day && !selected) {
+        setShifts(latest)
+        setActiveShiftId(latest[0]?.id ?? '')
+        throw new Error('The selected shift changed. Choose the shift and try again.')
+      }
+      const alreadyOpen = selected?.status === 'open' ? selected :
+        selected?.status === 'scheduled' ? undefined : latest.find(row => row.status === 'open')
+      if (day !== serviceDay()) throw new Error('The service day changed. Choose the shift and try again.')
+      let shift = alreadyOpen
+      if (!shift) {
+        const {data,error:openError}=await supabase.rpc('floor_open_shift',{
+          p_location_id:locationId,
+          p_shift_id:selected?.status==='scheduled'?selected.id:null,
+          p_shift_name:newShiftName,
+        }).abortSignal(AbortSignal.timeout(15000))
+        if(openError)throw openError
+        shift=data as Shift
+      }
+      if (!shift?.id) throw new Error('Could not confirm the open shift. Try again.')
+      setShifts(latest.some(row=>row.id===shift.id)
+        ?latest.map(row=>row.id===shift.id?shift:row)
+        :[...latest,shift])
+      setClockTick(Date.now())
       setActiveShiftId(shift.id)
+      setFloorNotice(alreadyOpen ? `${shift.shift_name} is already open.` : `${shift.shift_name} is open.`)
       setShowShiftPanel(false)
     } catch (caughtError) {
       setError((caughtError as {message?:string})?.message||'Unable to open the shift.')
     } finally {
+      shiftOpening.current = false
+      setClockTick(Date.now())
       setSaving(false)
     }
   }
@@ -1873,7 +1932,7 @@ const [partySize, setPartySize] = useState(1)
       {seatReservationId&&!showSeatPanel&&<p role="status">Select tables for the chosen reservation, then tap Seat.</p>}
       {pendingWalkin&&!showSeatPanel&&<div data-design-block="copy.eb305b57f537aed6.1" className="wt-card" role="status"><strong><ScreenText id="FloorPage.72ad81f5e33ac981">Seating </ScreenText>{pendingWalkin.guest_name}<ScreenText id="FloorPage.0e1b1fe85997c7d1"> · party of </ScreenText>{pendingWalkin.party_size}</strong><p data-design-block="copy.0cae27057d8f304b.1"><ScreenText id="FloorPage.aaf48aa3abcc020d">Select their tables, then press Seat. Their check-in is marked seated when seating succeeds.</ScreenText></p><button data-design-block="copy.b1a3fd87f11bd6fb.1" type="button" disabled={saving} onClick={()=>{setPendingWalkin(null);setGuestName('');setGuestPhone('');setGuestEmail('');setPartySize(1)}}><ScreenText id="FloorPage.a3bf126804af00d4">Cancel walk-in selection</ScreenText></button></div>}
       <FloorFloatingPanel wide title="Sections" open={floorView==='sections'} onClose={()=>setFloorView('map')}>      <div className="floor-day-strip" aria-label="Day and section assignment">
-        <label>Day / shift<select aria-label="Floor day and shift" value={activeShiftId} onChange={e=>{setActiveShiftId(e.target.value);setSelectedTableIds([])}}><option value="">Choose shift</option>{shifts.map(s=><option key={s.id} value={s.id}>{s.shift_date} · {s.shift_name} · {s.status}</option>)}</select></label>
+        <label>Day / shift<select aria-label="Floor day and shift" value={activeShiftId} onChange={e=>{setActiveShiftId(e.target.value);setSelectedTableIds([])}}><option value="">Choose shift</option>{floorShifts.map(s=><option key={s.id} value={s.id}>{s.shift_date} · {s.shift_name} · {s.status}</option>)}</select></label>
 
 
       </div>
