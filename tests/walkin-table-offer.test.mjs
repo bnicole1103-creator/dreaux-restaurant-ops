@@ -4,13 +4,15 @@ import {PGlite} from '@electric-sql/pglite'
 
 const db = new PGlite()
 const id = n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0')
-const [location, other, guest, expiredGuest, movedGuest] = [1,2,3,4,5].map(id)
+const [location, other, guest, expiredGuest, movedGuest, removedGuest] = [1,2,3,4,5,7].map(id)
 const prepare = (loc, entry, version=1) => db.query(
  'SELECT public.walkin_table_offer_prepare($1,$2,$3) AS value',[loc,entry,version])
 const start = token => db.query('SELECT public.walkin_table_offer_start($1,$2) AS value',[location,token])
 const respond = (token, response=null) => db.query('SELECT public.walkin_guest_table_offer($1,$2) AS value',[token,response])
 const states = loc => db.query(
  "SELECT public.walkin_table_offer_states($1,((now() AT TIME ZONE 'America/Chicago')-interval '4 hours')::date) AS value",[loc])
+const status = (loc, entry, version, next) => db.query(
+ 'SELECT public.walkin_status($1,$2,$3,$4)',[loc,entry,version,next])
 const value = result => result.rows[0].value
 
 try {
@@ -30,10 +32,11 @@ try {
   );
   INSERT INTO public.walkin_entries
     SELECT id,'${location}',1,'504-555-0101',((now() AT TIME ZONE 'America/Chicago')-interval '4 hours')::date,
-      'waiting',NULL,NULL FROM unnest(ARRAY['${guest}','${expiredGuest}','${movedGuest}']::uuid[]) AS id;
+      'waiting',NULL,NULL FROM unnest(ARRAY['${guest}','${expiredGuest}','${movedGuest}','${removedGuest}']::uuid[]) AS id;
  `)
  await db.exec(readFileSync('supabase/migrations/20261129_walkin_table_ready.sql','utf8'))
  await db.exec(readFileSync('supabase/migrations/20261212190000_staff_walkin_table_messages.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/20261212191000_staff_walkin_waitlist_removal.sql','utf8'))
  await db.exec('SET ROLE authenticated')
  await assert.rejects(()=>prepare(location,guest),/membership required/)
  await db.query("SELECT set_config('test.user_id',$1,false)",[id(6)])
@@ -45,7 +48,14 @@ try {
  const token = value(await prepare(location,guest))
  const expired = value(await prepare(location,expiredGuest))
  const moved = value(await prepare(location,movedGuest))
+ await assert.rejects(()=>status(other,removedGuest,1,'left'),/membership required/)
+ await assert.rejects(()=>status(location,removedGuest,1,'seated'),/management access required/)
+ await assert.rejects(()=>status(location,removedGuest,2,'left'),/Refresh the list/)
+ await status(location,removedGuest,1,'left')
+ await assert.rejects(()=>status(location,removedGuest,2,'waiting'),/management access required/)
+ await assert.rejects(()=>status(location,removedGuest,2,'left'),/Refresh the list/)
  await db.exec('RESET ROLE; SET ROLE anon')
+ await assert.rejects(()=>status(location,removedGuest,2,'left'),/permission denied/)
  await assert.rejects(()=>prepare(location,guest),/permission denied/)
  assert.equal(value(await respond(token,'confirmed')).state,'preparing')
  await db.exec('RESET ROLE; SET ROLE authenticated')
@@ -67,6 +77,8 @@ try {
  assert.equal(value(await respond(moved,'canceled')).state,'unavailable')
  await db.exec('RESET ROLE')
  assert.deepEqual((await db.query('SELECT status,version FROM walkin_entries WHERE id=$1',[guest])).rows[0],{status:'left',version:2})
+ assert.deepEqual((await db.query('SELECT status,version,changed_by FROM walkin_entries WHERE id=$1',[removedGuest])).rows[0],
+  {status:'left',version:2,changed_by:id(6)})
  console.log('Walk-in table offers enforce access, five-minute expiry, guest responses, and waitlist versions.')
 } finally {
  await db.close()
