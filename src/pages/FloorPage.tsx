@@ -1107,7 +1107,7 @@ const [partySize, setPartySize] = useState(1)
       : ''
   }
 
-  const unavailableForSuggestion=new Set(tables.filter(t=>{const booking=reservationForTable(t.id);return activeSessions.some(p=>p.primaryTableId===t.id||p.tableIds.includes(t.id))||!!booking&&booking.id!==seatReservationId}).map(t=>t.id))
+  const unavailableForSuggestion=new Set(tables.filter(t=>{return activeSessions.some(p=>p.primaryTableId===t.id||p.tableIds.includes(t.id))||reservations.some(booking=>booking.id!==seatReservationId&&booking.placement_locked===true&&assignedTables(booking).includes(t.id)&&!['cancelled','canceled','seated','no_show','no show','completed','departed','removed'].includes(booking.status.toLowerCase()))}).map(t=>t.id))
   const seatingSuggestions=sessionCountShift===activeShiftId?suggestTableGroups(tables,approvedSeatGroups,partySize,activeRoomId,unavailableForSuggestion):[]
   function tableSession(tableId: string) {
     return (
