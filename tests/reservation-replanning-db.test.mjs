@@ -89,5 +89,49 @@ try {
  assert.equal(pending.rows[0].result.tables_pending,true)
  assert.deepEqual(await tables(),[])
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM reservations')).rows[0].n,1)
+ await db.exec(`
+  CREATE SCHEMA staff_walkin_private;
+  CREATE TABLE public.locations(id uuid,organization_id uuid);
+  INSERT INTO public.locations VALUES('${loc}','${loc}');
+  ALTER TABLE public.shifts ADD COLUMN organization_id uuid,ADD COLUMN shift_name text,
+   ADD COLUMN opened_by uuid,ADD COLUMN opened_at timestamptz,ADD COLUMN created_at timestamptz DEFAULT now();
+  ALTER TABLE public.reservations ADD COLUMN reservation_date date DEFAULT '2030-01-01',
+   ADD COLUMN reservation_time time DEFAULT '17:00',ADD COLUMN status text DEFAULT 'booked',
+   ADD COLUMN edit_version integer DEFAULT 0,ADD COLUMN dining_area text,
+   ADD COLUMN guest_name text DEFAULT 'Future party',ADD COLUMN table_name text;
+  ALTER TABLE public.floor_tables ADD COLUMN table_name text;
+  INSERT INTO public.floor_tables VALUES('${a}','A'),('${b}','B');
+  CREATE TABLE public.floor_section_plans(id uuid,name text,table_ids uuid[],location_id uuid,
+   cancelled_at timestamptz,starts_at timestamptz,ends_at timestamptz);
+  ALTER FUNCTION public.reservation_capacity_load(uuid,date) SET SCHEMA capacity_private;
+  ALTER FUNCTION capacity_private.reservation_capacity_load(uuid,date) RENAME TO load_before_blocks;
+  CREATE FUNCTION capacity_private.block_rows(uuid,timestamptz,timestamptz) RETURNS jsonb LANGUAGE sql AS $$SELECT '[]'::jsonb$$;
+  CREATE FUNCTION public.reservation_sources(uuid,text[]) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;
+  CREATE TABLE public.floor_seating_history_v1(session_id uuid,source text);
+  CREATE FUNCTION staff_walkin_private.floor_seat_and_rotate_v1(uuid,uuid,uuid[],uuid,text,text,text,integer,uuid,text,uuid,uuid,integer)
+  RETURNS uuid LANGUAGE sql AS $$SELECT public.floor_seat_and_rotate_v1($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)$$;
+  TRUNCATE table_sessions,reservation_flow_private.planning_requests;
+  UPDATE reservations SET table_id='${a}',table_ids=ARRAY['${a}'::uuid];
+ `)
+ await db.exec(readFileSync('supabase/migrations/20261212010000_live_floor_placement_priority.sql','utf8'))
+ await db.query('select floor_reservation_placement_lock($1,$2,0,true)',[loc,future])
+ await assert.rejects(seat(null),/locked for Future party/)
+ assert.deepEqual(await tables(),[a])
+ await assert.rejects(db.query('update reservations set table_id=null where id=$1',[future]),/Unlock/)
+ await db.query('select floor_reservation_placement_lock($1,$2,1,false)',[loc,future])
+ const afterUnlock=await seat(null)
+ assert.equal(afterUnlock.rows[0].result.tables_pending,true)
+ assert.deepEqual(await tables(),[])
+ await db.exec(`TRUNCATE table_sessions,reservation_flow_private.planning_requests;UPDATE reservations
+  SET table_id='${a}',table_ids=ARRAY['${a}'::uuid],starts=250,ending=340`)
+ const later=await seat(null)
+ assert.equal(later.rows[0].result.tables_pending,false)
+ assert.deepEqual(await tables(),[a],'a later reservation outside the seating window keeps its table')
+ await db.exec(`TRUNCATE table_sessions,reservation_flow_private.planning_requests;UPDATE reservations SET starts=200,ending=290`)
+ const arrival='aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+ await db.query("insert into reservations(id,location_id,table_ids,name,party,starts,ending) values($1,$2,'{}','Arrival',2,190,280)",[arrival,loc])
+ await db.query('select reservation_flow_private.save_reservation_tables($1,$2,0,null,array[$3::uuid],true)',[loc,arrival,a])
+ assert.deepEqual(await tables(),[],'explicit Floor assignment releases an overlapping unlocked placement')
+ assert.deepEqual((await db.query('select table_ids from reservations where id=$1',[arrival])).rows[0].table_ids,[a])
  console.log('Database replanning checks passed: atomic moves, rollback, stale plans, permissions, retries and pending tables.')
 } finally {await db.close()}

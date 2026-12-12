@@ -185,7 +185,8 @@ function AppContent() {
 
   return (
     <SignupGate key={session.user.id} userId={session.user.id}>
-    <AppAccessProvider><AppShell session={session} preloadPage={preloadPage}><AppPageAccess>
+    <AppAccessProvider><AppShell session={session} preloadPage={preloadPage}>
+    <PageLoadBoundary key={walkinPath}><Suspense fallback={<div className="app-loading" role="status">Loading page…</div>}><AppPageAccess>
       <Routes>
         <Route path="/mission-manager" element={<MissionBadgeStudioPage />} />
         <Route path="/settings/mission-badges" element={<ManagementOnly><MissionBadgeStudioPage fromSettings /></ManagementOnly>} />
@@ -285,7 +286,7 @@ function AppContent() {
         />
 
       </Routes>
-    </AppPageAccess></AppShell></AppAccessProvider>
+    </AppPageAccess></Suspense></PageLoadBoundary></AppShell></AppAccessProvider>
     </SignupGate>
   )
 }
