@@ -9,13 +9,20 @@ const prepare = (loc, entry, version=1) => db.query(
  'SELECT public.walkin_table_offer_prepare($1,$2,$3) AS value',[loc,entry,version])
 const start = token => db.query('SELECT public.walkin_table_offer_start($1,$2) AS value',[location,token])
 const respond = (token, response=null) => db.query('SELECT public.walkin_guest_table_offer($1,$2) AS value',[token,response])
+const states = loc => db.query(
+ "SELECT public.walkin_table_offer_states($1,((now() AT TIME ZONE 'America/Chicago')-interval '4 hours')::date) AS value",[loc])
 const value = result => result.rows[0].value
 
 try {
  await db.exec(`
   CREATE ROLE anon; CREATE ROLE authenticated;
-  CREATE FUNCTION public.walkin_can_manage(uuid) RETURNS boolean LANGUAGE sql AS $$
-    SELECT $1='${location}' AND current_setting('test.can_manage',true)='yes'
+  CREATE SCHEMA auth;
+  CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$
+    SELECT nullif(current_setting('test.user_id',true),'')::uuid
+  $$;
+  CREATE FUNCTION public.walkin_can_manage(uuid) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+  CREATE FUNCTION public.closeout_is_member(uuid) RETURNS boolean LANGUAGE sql AS $$
+    SELECT $1='${location}' AND current_setting('test.member',true)='yes'
   $$;
   CREATE TABLE public.walkin_entries(
    id uuid PRIMARY KEY, location_id uuid, version integer, phone text, business_date date,
@@ -26,10 +33,14 @@ try {
       'waiting',NULL,NULL FROM unnest(ARRAY['${guest}','${expiredGuest}','${movedGuest}']::uuid[]) AS id;
  `)
  await db.exec(readFileSync('supabase/migrations/20261129_walkin_table_ready.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/20261212190000_staff_walkin_table_messages.sql','utf8'))
  await db.exec('SET ROLE authenticated')
- await assert.rejects(()=>prepare(location,guest),/management access required/)
- await db.exec("SELECT set_config('test.can_manage','yes',false)")
- await assert.rejects(()=>prepare(other,guest),/management access required/)
+ await assert.rejects(()=>prepare(location,guest),/membership required/)
+ await db.query("SELECT set_config('test.user_id',$1,false)",[id(6)])
+ await assert.rejects(()=>states(location),/membership required/)
+ await db.exec("SELECT set_config('test.member','yes',false)")
+ await assert.rejects(()=>prepare(other,guest),/membership required/)
+ await assert.rejects(()=>states(other),/membership required/)
  await assert.rejects(()=>prepare(location,guest,9),/no longer on the current waitlist/)
  const token = value(await prepare(location,guest))
  const expired = value(await prepare(location,expiredGuest))
@@ -41,6 +52,7 @@ try {
  const deadline = value(await start(token))
  assert.ok(Math.abs(+new Date(deadline)-Date.now()-300000)<2000)
  assert.equal(+new Date(value(await start(token))),+new Date(deadline))
+ assert.equal(+new Date(value(await states(location))[guest].expires_at),+new Date(deadline))
  assert.equal(value(await prepare(location,guest)),token)
  await start(expired)
  await start(moved)
