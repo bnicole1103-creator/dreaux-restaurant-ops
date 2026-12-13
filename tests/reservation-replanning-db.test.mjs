@@ -133,5 +133,31 @@ try {
  await db.query('select reservation_flow_private.save_reservation_tables($1,$2,0,null,array[$3::uuid],true)',[loc,arrival,a])
  assert.deepEqual(await tables(),[],'explicit Floor assignment releases an overlapping unlocked placement')
  assert.deepEqual((await db.query('select table_ids from reservations where id=$1',[arrival])).rows[0].table_ids,[a])
+ const walkin='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
+ await db.exec(`
+  CREATE TABLE public.walkin_entries(id uuid,location_id uuid,business_date date,status text,table_session_id uuid,guest_name text,phone text,email text,party_size integer);
+  ALTER TABLE public.floor_seating_history_v1 ADD COLUMN request_id uuid, ADD COLUMN walkin_id uuid;
+  CREATE FUNCTION capacity_private.block_config(uuid,date) RETURNS jsonb LANGUAGE sql AS $$SELECT '{}'::jsonb$$;
+  INSERT INTO public.walkin_entries VALUES('${walkin}','${loc}',(now() at time zone 'America/Chicago')::date,'waiting',null,'Walk-in','','',2);
+  UPDATE public.shifts SET shift_date=(now() at time zone 'America/Chicago')::date;
+  TRUNCATE table_sessions;
+  UPDATE reservations SET table_id='${a}',table_ids=ARRAY['${a}'::uuid],
+   reservation_date=(now() at time zone 'America/Chicago')::date,
+   reservation_time=(now() at time zone 'America/Chicago')::time
+   WHERE id='${future}';
+ `)
+ await db.exec(readFileSync('supabase/migrations/20261213010000_staff_walkin_placement_priority.sql','utf8'))
+ const staffSeat=()=>db.query('select staff_seat_checked_in_walkin($1,$2,$3,1,array[$4::uuid],$5,$6)',[loc,shift,walkin,a,user,request])
+ await db.query('update reservations set placement_locked=true where id=$1',[future])
+ await assert.rejects(staffSeat(),/locked for Future party/)
+ assert.deepEqual(await tables(),[a])
+ await db.query('update reservations set placement_locked=false where id=$1',[future])
+ await db.exec("SET test.fail='yes'")
+ await assert.rejects(staffSeat(),/injected seating failure/)
+ assert.deepEqual(await tables(),[a],'staff seating failure rolls back the displacement')
+ await db.exec("SET test.fail='no'")
+ await staffSeat()
+ assert.deepEqual(await tables(),[],'staff seating releases an unlocked overlapping placement')
+ assert.equal((await db.query('select status from reservations where id=$1',[future])).rows[0].status,'booked')
  console.log('Database replanning checks passed: atomic moves, rollback, stale plans, permissions, retries and pending tables.')
 } finally {await db.close()}
