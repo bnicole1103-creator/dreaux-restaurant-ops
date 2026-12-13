@@ -159,5 +159,38 @@ try {
  await staffSeat()
  assert.deepEqual(await tables(),[],'staff seating releases an unlocked overlapping placement')
  assert.equal((await db.query('select status from reservations where id=$1',[future])).rows[0].status,'booked')
+ // A 4:00 AM booking is at or before the current Central service-day clock.
+ await db.exec(`
+  ALTER TABLE reservations ADD COLUMN phone text, ADD COLUMN email text, ADD COLUMN notes text,
+    ADD COLUMN assigned_server_id uuid, ADD COLUMN party_size integer DEFAULT 2;
+  CREATE TABLE public.location_memberships(location_id uuid,user_id uuid,status text);
+  CREATE TABLE public.profiles(id uuid,is_active boolean);
+  CREATE TABLE public.reservation_edit_audit(location_id uuid,reservation_id uuid,changed_by uuid,before_record jsonb,after_record jsonb);
+  CREATE FUNCTION capacity_private.effective_config(uuid,date) RETURNS jsonb LANGUAGE sql AS $$
+    SELECT '{"open":"04:00","close":"23:00","closed":false}'::jsonb $$;
+  TRUNCATE table_sessions;
+  UPDATE reservations SET reservation_date=((now() at time zone 'America/Chicago')-interval '4 hours')::date,
+    reservation_time='04:00',edit_version=0 WHERE id='${future}';
+ `)
+ const guards=readFileSync('supabase/migrations/20261112_reservation_edit_guards.sql','utf8')
+ await db.exec(guards.slice(guards.indexOf('CREATE OR REPLACE FUNCTION reservation_flow_private.lock_edits'),guards.indexOf('CREATE OR REPLACE FUNCTION reservation_flow_private.validate_edit')))
+ await db.exec(readFileSync('supabase/migrations/20261213182241_floor_active_reservation_edits.sql','utf8'))
+ const edit=(version,time,ids=[])=>db.query(
+  "select public.floor_edit_reservation($1,$2,$3,'Late party',$4,null,null,3,$5,null,'Called ahead')",
+  [loc,future,version,time,ids])
+ await db.exec("SET test.member='no'")
+ await assert.rejects(edit(0,'04:00'),/access required/)
+ await db.exec("SET test.member='yes'")
+ await edit(0,'04:00')
+ assert.equal((await db.query('select party_size from reservations where id=$1',[future])).rows[0].party_size,3)
+ await assert.rejects(edit(0,'04:15'),/changed/)
+ await assert.rejects(edit(1,'03:00'),/during service/)
+ await edit(1,'04:15',[b])
+ assert.deepEqual(await tables(),[b])
+ await db.query('update reservations set placement_locked=true where id=$1',[future])
+ await assert.rejects(edit(3,'04:30',[b]),/Unlock/)
+ await db.query("update reservations set status='seated' where id=$1",[future])
+ await assert.rejects(edit(3,'04:15',[b]),/active reservation/)
+ assert.equal((await db.query('select count(*)::int as n from reservation_edit_audit')).rows[0].n,2)
  console.log('Database replanning checks passed: atomic moves, rollback, stale plans, permissions, retries and pending tables.')
 } finally {await db.close()}

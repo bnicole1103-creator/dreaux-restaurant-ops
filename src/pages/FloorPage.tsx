@@ -111,6 +111,7 @@ type ActiveTableSession = {
 
 
 type ReservationRecord = {
+  reservation_date: string
   placement_locked?: boolean
   cancellation_cleared_at?: string | null
   table_ids: string[]
@@ -217,6 +218,7 @@ export function FloorPage() {
   const [reservations, setReservations] =
     useState<ReservationRecord[]>([])
 
+  const [editingBooking,setEditingBooking] = useState<ReservationRecord | null>(null)
   const [sidebarReservationId,setSidebarReservationId]=useState('')
   const [showReservationsPanel, setShowReservationsPanel] =
     useState(false)
@@ -762,7 +764,7 @@ const [partySize, setPartySize] = useState(1)
     const reservationDate =
       serviceDay()
 
-    const fields = 'id,reservation_time,guest_name,party_size,phone,email,table_id,table_name,table_ids,status,occasion,is_birthday,is_vip,notes,assigned_server_id,edit_version,cancellation_cleared_at'
+    const fields = 'id,reservation_date,reservation_time,guest_name,party_size,phone,email,table_id,table_name,table_ids,status,occasion,is_birthday,is_vip,notes,assigned_server_id,edit_version,cancellation_cleared_at'
     const selectBookings=(columns:string)=>supabase.from('reservations').select(columns)
       .eq('location_id',locationIdValue).eq('reservation_date',reservationDate).order('reservation_time')
     const initial=await selectBookings(fields+',placement_locked')
@@ -1986,7 +1988,7 @@ const [partySize, setPartySize] = useState(1)
       )}
 
       <div className="floor-map-and-guests">
-      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar location={locationId} day={floorDay} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft||!!tableTransfer.sessionId} assignDisabled={arrangeMode||!!tableAssignmentDraft||!!tableTransfer.sessionId} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}}
+      {floorAccess.can('floor','reservations')&&<FloorGuestSidebar onEdit={id=>setEditingBooking(reservations.find(row=>row.id===id)??null)} location={locationId} day={floorDay} reservations={reservations} canceledBookings={canceledBookings} parties={activeSessions} seatingError={seatingReadError} tableName={id=>tables.find(t=>t.id===id)?.table_name??'Table unavailable'} serverName={memberName} busy={saving||!!tableAssignmentDraft||!!tableTransfer.sessionId} assignDisabled={arrangeMode||!!tableAssignmentDraft||!!tableTransfer.sessionId} assigningId={tableAssignmentDraft?.reservation.id} onAssign={id=>{const row=reservations.find(r=>r.id===id);if(row)beginTableAssignment(row)}}
       onViewTable={id=>{const row=reservations.find(r=>r.id===id);if(row){showReservationTables(row);setShowTablePanel(assignedTables(row).length===1)}}}
       onLock={async(id,locked)=>{const row=reservations.find(r=>r.id===id);if(!row||saving)return;setSaving(true);setError('');try{
         const result=await supabase.rpc('floor_reservation_placement_lock',{p_location_id:locationId,p_id:id,p_version:row.edit_version,p_locked:locked})
@@ -2333,6 +2335,15 @@ const [partySize, setPartySize] = useState(1)
         </TaskDialog>
       )}
 
+      {editingBooking && floorAccess.can('floor','reservations') && (
+        <ReservationEditor reservation={editingBooking} locationId={locationId} tables={tables} team={team}
+          onClose={()=>setEditingBooking(null)}
+          onSaved={()=>{
+            setEditingBooking(null)
+            setFloorNotice('Reservation updated.')
+            void loadReservations(locationId)
+          }} />
+      )}
       {manualReservation&&<ManualReservation floating location={locationId} organization={organizationId} tables={tables} initialDate={activeShift?.shift_date??reservationToday()} onClose={()=>setManualReservation(false)} onSaved={message=>{setReservationUploadMessage(message);setSidebarReservationId('');setShowReservationsPanel(true);void loadReservations(locationId)}}/>}
       {showReservationsPanel && (
         <AccessSection page="floor" section="reservations"><FloorFloatingPanel title={sidebarReservationId?'Reservation details':'Reservation tools & history'} open onClose={()=>{setShowReservationsPanel(false);setSidebarReservationId('')}}>{!sidebarReservationId&&<><div className="feed-actions"><button type="button" disabled={!locationId||!organizationId} onClick={()=>setManualReservation(true)}>+ Reservation</button><ReservationFileUpload location={locationId} organization={organizationId} initialDate={activeShift?.shift_date??reservationToday()} onSaved={message=>{setReservationUploadMessage(message);void loadReservations(locationId)}}/></div><FutureReservations location={locationId} onChanged={()=>void loadReservations(locationId)}/>
@@ -2400,7 +2411,7 @@ const [partySize, setPartySize] = useState(1)
                     {reservation.notes && <p>{reservation.notes}</p>}
                     <button type="button" disabled={['cancelled','canceled','no_show','seated','completed'].includes(reservation.status)} onClick={()=>beginReservationSeating(reservation)}>Seat reservation</button>
                     <ClearReservationButton location={locationId} day={reservationToday()} reservation={reservation} disabled={saving}/>
-                    <ReservationEditor reservation={reservation} locationId={locationId} tables={tables} team={team} onSaved={()=>{void loadReservations(locationId)}} />
+                    <button type="button" disabled={saving} onClick={()=>setEditingBooking(reservation)}>Edit reservation</button>
                   </div>
                 ))
               )}
