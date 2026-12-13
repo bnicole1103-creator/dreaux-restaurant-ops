@@ -175,12 +175,16 @@ try {
  const guards=readFileSync('supabase/migrations/20261112_reservation_edit_guards.sql','utf8')
  await db.exec(guards.slice(guards.indexOf('CREATE OR REPLACE FUNCTION reservation_flow_private.lock_edits'),guards.indexOf('CREATE OR REPLACE FUNCTION reservation_flow_private.validate_edit')))
  await db.exec(readFileSync('supabase/migrations/20261213182241_floor_active_reservation_edits.sql','utf8'))
+ await db.exec(readFileSync('supabase/migrations/20261213185137_floor_active_reservation_edits_scoped.sql','utf8'))
  const edit=(version,time,ids=[])=>db.query(
   "select public.floor_edit_reservation($1,$2,$3,'Late party',$4,null,null,3,$5,null,'Called ahead')",
   [loc,future,version,time,ids])
  await db.exec("SET test.member='no'")
  await assert.rejects(edit(0,'04:00'),/access required/)
  await db.exec("SET test.member='yes'")
+ await assert.rejects(edit(0,'04:00'),/access required/)
+ await db.query("insert into location_memberships values ($1,$2,'active')",[loc,user])
+ await db.query("insert into profiles values ($1,true)",[user])
  await edit(0,'04:00')
  assert.equal((await db.query('select party_size from reservations where id=$1',[future])).rows[0].party_size,3)
  await assert.rejects(edit(0,'04:15'),/changed/)
