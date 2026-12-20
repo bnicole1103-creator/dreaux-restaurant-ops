@@ -1,3 +1,4 @@
+import {ReservationOccasionIcons} from '../components/ReservationOccasionIcons'
 import { ReservationQrButton } from '../components/ReservationQrButton'
 import { floorSeatingErrorMessage } from '../lib/floorSeatingError'
 import {shiftClock} from '../lib/calendarDates'
@@ -2206,8 +2207,7 @@ const [partySize, setPartySize] = useState(1)
                 >
                   {formatReservationTime(upcomingReservation.reservation_time)}<PageWord id="copy.93d18fae2672d0ce.1">·</PageWord>{' '}
                   {upcomingReservation.guest_name}
-                  {upcomingReservation.is_birthday ? <PageWord id="copy.d44f52c746a730aa.1">{" 🎂"}</PageWord> : <PageWord id="copy.d8faa01e919cbb07.1">{""}</PageWord>}
-                  {upcomingReservation.is_vip ? <PageWord id="copy.22b55fd4a9c9db73.1">{" ⭐"}</PageWord> : <PageWord id="copy.d8faa01e919cbb07.2">{""}</PageWord>}
+                  <ReservationOccasionIcons reservation={upcomingReservation}/>
                 </span>
               )}
 
@@ -2387,7 +2387,7 @@ const [partySize, setPartySize] = useState(1)
                       border: '1px solid var(--app-border)',
                     }}
                   >
-                    <ReservationGuestInfo location={locationId} reservationKey={reservation.id} name={reservation.guest_name} party={reservation.party_size} date={reservationToday()} time={reservation.reservation_time} status={reservation.status} onSeat={c=>beginReservationSeating({...reservation,phone:c.phone,email:c.email})}/>
+                    <ReservationGuestInfo location={locationId} reservationKey={reservation.id} name={reservation.guest_name} occasion={reservation} party={reservation.party_size} date={reservationToday()} time={reservation.reservation_time} status={reservation.status} onSeat={c=>beginReservationSeating({...reservation,phone:c.phone,email:c.email})}/>
 
                     <div data-design-block="copy.282e4b288c06818d.1" style={{ marginTop: '4px' }}>
                       {reservation.party_size}<ScreenText id="FloorPage.bc0b2dc8673deba3"> guests
