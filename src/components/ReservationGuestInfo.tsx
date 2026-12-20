@@ -1,3 +1,4 @@
+import {ReservationOccasionIcons, type ReservationOccasion} from './ReservationOccasionIcons'
 import {ReservationConfirmationActions} from './ReservationConfirmationActions'
 import {ReservationTableMap} from './ReservationTableMap'
 import {ReservationEntryHistory} from './ReservationEntryHistory'
@@ -10,7 +11,7 @@ import {notifyReservationsChanged} from '../lib/reservationSync'
 import {time12} from '../lib/time12'
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Chicago',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 const label=(status:string)=>({confirmed:'Booked',partially_arrived:'Partially arrived',no_show:'No-show',cancelled:'Cancelled',arrived:'Arrived',seated:'Seated',booked:'Booked'}[status]??status?.replace(/_/g,' '))
-export function ReservationGuestInfo({location,reservationKey,name,status,onSeat,party,date,time}:{location:string;reservationKey:string;name:string;status?:string;party?:number|null;date?:string;time?:string|null;onSeat?:(contact:GuestContact)=>void}){
+export function ReservationGuestInfo({location,reservationKey,name,status,onSeat,party,date,time,occasion}:{location:string;reservationKey:string;name:string;occasion?:ReservationOccasion;status?:string;party?:number|null;date?:string;time?:string|null;onSeat?:(contact:GuestContact)=>void}){
  const [contact,setContact]=useState<GuestContact|null>(null),[error,setError]=useState(''),[open,setOpen]=useState(false),[profile,setProfile]=useState<any>(null),[profileError,setProfileError]=useState(''),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[partial,setPartial]=useState(false),[arrived,setArrived]=useState('1'),[retry,setRetry]=useState(0)
  const [assignTables,setAssignTables]=useState(false)
  const navigate=useNavigate()
@@ -22,7 +23,7 @@ export function ReservationGuestInfo({location,reservationKey,name,status,onSeat
  const canChange=!!contact?.id&&!['seated','completed'].includes(contact.status)
  const stop=(e:React.SyntheticEvent)=>e.stopPropagation()
  return <span ref={host} className="reservation-guest-info" style={{display:'block',fontWeight:400}} onClick={stop}>
- <button type="button" className="guest-name-link" onClick={e=>{e.preventDefault();setOpen(true)}} style={{fontWeight:700,textDecoration:'underline',padding:'4px 0'}}>{contact?.name||name||'Guest'}{(party??contact?.party)!=null?' · '+(party??contact?.party)+' guests':''}{(date??contact?.date)?' · '+(date??contact?.date):''}{time?' · '+time12(time):''}</button>
+ <button type="button" className="guest-name-link" onClick={e=>{e.preventDefault();setOpen(true)}} style={{fontWeight:700,textDecoration:'underline',padding:'4px 0'}}>{contact?.name||name||'Guest'}{(party??contact?.party)!=null?' · '+(party??contact?.party)+' guests':''}{(date??contact?.date)?' · '+(date??contact?.date):''}{time?' · '+time12(time):''}{occasion&&<ReservationOccasionIcons reservation={occasion}/>}</button>
  {contact?.notes?.includes('⚠ OVERBOOKED')&&<strong role="status" style={{display:'block'}}>⚠ Overbooked · review table assignment</strong>}{contact?<><span style={{display:'block',overflowWrap:'anywhere'}}>Phone: {contact.phone?<a href={'tel:'+contact.phone.replace(/[^+\d]/g,'')}>{contact.phone}</a>:'Not provided'}</span><span style={{display:'block',overflowWrap:'anywhere'}}>Email: {contact.email?<a href={'mailto:'+contact.email}>{contact.email}</a>:'Not provided'}</span><span style={{display:'block'}}>Source: {contact.source?.replace(/_/g,' ')||'Not recorded'}</span><span style={{display:'block'}}>Booking status: {label(contact.status)}{contact.status==='partially_arrived'?' · '+contact.arrived+' of '+contact.party+' present':''}</span></>:!error&&<span role="status">Loading contact…</span>}
  {error&&<span role="alert" style={{display:'block'}}>{error} <button type="button" onClick={()=>setRetry(v=>v+1)}>Refresh guest</button></span>}
  {contact?.id&&<ReservationConfirmationActions location={location} reservationId={contact.id} status={contact.status}/>}

@@ -1,3 +1,4 @@
+import {ReservationOccasionIcons, type ReservationOccasion} from './ReservationOccasionIcons'
 import {ReservationDateBlocks} from './ReservationBlockNotice'
 import {CanceledReservationActions} from './CanceledReservationActions'
 import {ClearReservationButton} from './ClearReservationButton'
@@ -6,7 +7,7 @@ import {useState} from 'react'
 import {Link} from 'react-router-dom'
 import {time12} from '../lib/time12'
 import './FloorGuestSidebar.css'
-type Booking={id:string;edit_version:number;guest_name:string;reservation_time:string|null;party_size:number;phone:string|null;status:string;table_name:string|null;table_ids?:string[];table_id?:string|null;placement_locked?:boolean}
+type Booking=ReservationOccasion & {id:string;edit_version:number;guest_name:string;reservation_time:string|null;party_size:number;phone:string|null;status:string;table_name:string|null;table_ids?:string[];table_id?:string|null;placement_locked?:boolean}
 type Party={id:string;reservationId?:string|null;guestName:string|null;partySize:number;seatedAt:string;status:string;tableIds:string[];primaryTableId:string;serverId:string|null}
 export function FloorGuestSidebar({location,day,reservations,canceledBookings,parties,seatingError,tableName,serverName,onDetails,onEdit,onSeat,onParty,onUnseat,onAdd,onManage,onAssign,onViewTable,onLock,assignDisabled,assigningId,canSeat,busy}:{location:string;day:string;reservations:Booking[];canceledBookings:Booking[];parties:Party[];seatingError:string;tableName:(id:string)=>string;serverName:(id:string)=>string;onDetails:(id:string)=>void;onEdit:(id:string)=>void;onSeat:(id:string)=>void;onParty:(id:string)=>void;onUnseat:(id:string)=>Promise<boolean>;onAdd:()=>void;onManage:()=>void;onAssign:(id:string)=>void;onViewTable:(id:string)=>void;onLock:(id:string,locked:boolean)=>Promise<void>;assignDisabled:boolean;assigningId?:string;canSeat:boolean;busy:boolean}){
  const [tab,setTab]=useState<'reservations'|'seated'>('reservations')
@@ -21,7 +22,7 @@ export function FloorGuestSidebar({location,day,reservations,canceledBookings,pa
    return <article key={r.id} className="floor-booking-row" data-assigning={assigningId===r.id}>
      <div className="floor-booking-summary">
        <button className="floor-guest-name" type="button" onClick={()=>onDetails(r.id)}>
-         <strong>{r.guest_name}</strong>
+         <strong>{r.guest_name}<ReservationOccasionIcons reservation={r}/></strong>
          <small>{time12(r.reservation_time)||'Time pending'} · {r.party_size} guests</small>
        </button>
        <button className="floor-booking-assign" type="button" disabled={assignDisabled||busy||r.placement_locked}
