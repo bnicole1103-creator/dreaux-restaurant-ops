@@ -16,39 +16,41 @@ type SquareSdk = {
 }
 type Config = {applicationId: string; locationId: string; saved: boolean}
 const squareWindow = window as Window & {Square?: SquareSdk}
-let sdkRequest: Promise<SquareSdk> | undefined
+const sdkRequests = new Map<boolean, Promise<SquareSdk>>()
 
-function loadSquare() {
-  if (squareWindow.Square) return Promise.resolve(squareWindow.Square)
-  sdkRequest ??= new Promise<SquareSdk>((resolve, reject) => {
+function loadSquare(live: boolean) {
+  const pending = sdkRequests.get(live)
+  if (pending) return pending
+  const request = new Promise<SquareSdk>((resolve, reject) => {
     const script = document.createElement('script')
-    script.src = 'https://sandbox.web.squarecdn.com/v1/square.js'
+    script.src = live ? 'https://web.squarecdn.com/v1/square.js' : 'https://sandbox.web.squarecdn.com/v1/square.js'
     script.onload = () => {
       if (squareWindow.Square) resolve(squareWindow.Square)
-      else reject(new Error('Square Sandbox did not load.'))
+      else reject(new Error('Square card entry did not load.'))
     }
     script.onerror = () => {
       script.remove()
-      reject(new Error('Square Sandbox could not load.'))
+      reject(new Error('Square card entry could not load.'))
     }
     document.head.appendChild(script)
   }).catch(error => {
-    sdkRequest = undefined
+    sdkRequests.delete(live)
     throw error
   })
-  return sdkRequest
+  sdkRequests.set(live,request)
+  return request
 }
 
-async function requestCard(body: Record<string, unknown>) {
-  const result = await supabase.functions.invoke('reservation-square-sandbox', {body})
+async function requestCard(live: boolean, body: Record<string, unknown>) {
+  const result = await supabase.functions.invoke(live ? 'reservation-square-live-card' : 'reservation-square-sandbox', {body})
   if (result.error) {
     const details = await result.error.context?.json?.().catch(() => null)
-    throw Error(details?.error || 'The Square Sandbox connection is unavailable.')
+    throw Error(details?.error || 'The Square connection is unavailable.')
   }
   return result.data as Config
 }
 
-export function ReservationSquareSandbox({token}: {token: string}) {
+export function ReservationSquareSandbox({token,live=false,onSaved}: {token: string;live?:boolean;onSaved?:()=>void}) {
   const host = useRef<HTMLDivElement>(null)
   const card = useRef<SquareCard>()
   const lock = useRef(false)
@@ -66,10 +68,10 @@ export function ReservationSquareSandbox({token}: {token: string}) {
     setError('')
     void (async () => {
       try {
-        const config = await requestCard({action:'load',token})
+        const config = await requestCard(live,{action:'load',token})
         if (!active) return
-        if (config.saved) return setSaved(true)
-        const sdk = await loadSquare()
+        if (config.saved) {setSaved(true);onSaved?.();return}
+        const sdk = await loadSquare(live)
         if (!active || !host.current) return
         instance = await sdk.payments(config.applicationId,config.locationId).card()
         if (!active || !host.current) {
@@ -90,7 +92,7 @@ export function ReservationSquareSandbox({token}: {token: string}) {
       card.current = undefined
       if (instance) void instance.destroy().catch(() => {})
     }
-  },[token,attempt])
+  },[token,attempt,live,onSaved])
 
   async function save() {
     if (!consent || !card.current || lock.current) return
@@ -101,10 +103,11 @@ export function ReservationSquareSandbox({token}: {token: string}) {
       const result = await card.current.tokenize({
         intent:'STORE',customerInitiated:true,sellerKeyedIn:false,billingContact:{countryCode:'US'},
       })
-      if (result.status !== 'OK' || !result.token) throw Error('Check the Square test card details and try again.')
-      const response = await requestCard({action:'save',token,source:result.token,consent:true})
-      if (!response.saved) throw Error('Square did not confirm the test card was saved.')
+      if (result.status !== 'OK' || !result.token) throw Error('Check the card details and try again.')
+      const response = await requestCard(live,{action:'save',token,source:result.token,consent:true,policyVersion:'attendance-fee-v1'})
+      if (!response.saved) throw Error('Square did not confirm the card was saved.')
       setSaved(true)
+      onSaved?.()
       setReady(false)
       if (card.current) await card.current.destroy().catch(() => {})
       card.current = undefined
@@ -116,17 +119,19 @@ export function ReservationSquareSandbox({token}: {token: string}) {
     }
   }
 
-  return <section aria-label="Square Sandbox card test">
-    <h2>Square Sandbox card test</h2>
-    <p>Use a Square test card. Saving it leaves the reservation status unchanged and costs nothing.</p>
-    {saved ? <p role="status"><strong>Test card saved in Square Sandbox.</strong></p> : <>
+  return <section aria-label={live?"Card and reservation fee authorization":"Square Sandbox card test"}>
+    <h2>{live?"Card on file":"Square Sandbox card test"}</h2>
+    {live?<><p>Parties of five or more need a card to confirm. There is no charge at booking.</p>
+      <p>Your whole party must arrive within 15 minutes of your reservation time. After that, the reservation is canceled and seating is based on walk-in availability.</p>
+      <p>Update your party size at least 24 hours ahead. JusTini’s may charge $25 per missing guest based on the headcount at that cutoff, including a full no-show. For bookings made within 24 hours, the original headcount applies.</p></>:<p>Use a Square test card. Saving it leaves the reservation status unchanged and costs nothing.</p>}
+    {saved ? <p role="status"><strong>{live?"Card saved. You can now confirm your reservation.":"Test card saved in Square Sandbox."}</strong></p> : <>
       <div ref={host}/>
       <label><input type="checkbox" checked={consent} disabled={busy} onChange={event=>setConsent(event.target.checked)}/>
-        I agree to save this test card in Square Sandbox for this reservation.</label>
+        {live?"I authorize JusTini’s to save this card and charge the reservation fee above if it applies.":"I agree to save this test card in Square Sandbox for this reservation."}</label>
       <button type="button" className="primary-button" disabled={!ready||!consent||busy} onClick={()=>void save()}>
-        {busy?'Saving…':'Save test card'}
+        {busy?'Saving…':live?'Save card':'Save test card'}
       </button>
-      {!ready&&!error&&<p role="status">Loading Square Sandbox…</p>}
+      {!ready&&!error&&<p role="status">Loading Square card entry…</p>}
       {error&&<p role="alert">{error} {!ready&&<button type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</button>}</p>}
     </>}
   </section>

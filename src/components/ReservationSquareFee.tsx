@@ -4,7 +4,7 @@ import {supabase} from '../lib/supabase'
 type Fee = {available?:boolean;paid?:boolean;amount?:number;baseline?:number;arrivals?:number|null;reason?:string;noShow?:boolean;retry?:boolean}
 const dollars = (cents:number) => new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(cents/100)
 
-export function ReservationSquareFee({location,id}:{location:string;id:string}){
+export function ReservationSquareFee({location,id,live=false}:{location:string;id:string;live?:boolean}){
  const [manager,setManager]=useState(false)
  const [fee,setFee]=useState<Fee|null>(null)
  const [arrivals,setArrivals]=useState('')
@@ -26,13 +26,13 @@ export function ReservationSquareFee({location,id}:{location:string;id:string}){
 
  async function run(action:'preview'|'charge'){
   if(lock.current)return
-  if(action==='charge'&&(!valid||!amount||!window.confirm('Submit '+dollars(amount)+' to Square Sandbox?')))return
+  if(action==='charge'&&(!valid||!amount||!window.confirm('Submit '+dollars(amount)+(live?' as a real charge to the guest’s card?':' to Square Sandbox?'))))return
   lock.current=true;setBusy(true);setError('')
   try{
-   const result=await supabase.functions.invoke('reservation-square-fee',{body:{action,location,id,arrivals:count,amount}})
+   const result=await supabase.functions.invoke(live?'reservation-square-live-fee':'reservation-square-fee',{body:{action,location,id,arrivals:count,amount,confirmCharge:action==='charge'}})
    if(result.error){
     const details=await result.error.context?.json?.().catch(()=>null)
-    throw Error(details?.error||'Could not check the Square Sandbox fee.')
+    throw Error(details?.error||'Could not check the Square reservation fee.')
    }
    const value=result.data as Fee
    setFee(value)
@@ -46,16 +46,16 @@ export function ReservationSquareFee({location,id}:{location:string;id:string}){
 
  if(!manager)return null
  return <details>
-  <summary>Reservation fee · Square Sandbox</summary>
-  <p>Test payments use the card saved in Square Sandbox. They do not move real money.</p>
-  <button type="button" disabled={busy} onClick={()=>void run('preview')}>{busy?'Working…':'Review test fee'}</button>
-  {fee?.paid?<p role="status">Square Sandbox payment recorded · {dollars(fee.amount??0)}</p>:fee?.available?<>
+  <summary>{live?"Reservation fee · Live Square":"Reservation fee · Square Sandbox"}</summary>
+  <p>{live?"Review the guest’s authorized fee and final attendance. Submitting a live fee charges the card on file.":"Test payments use the card saved in Square Sandbox. They do not move real money."}</p>
+  <button type="button" disabled={busy} onClick={()=>void run('preview')}>{busy?'Working…':live?'Review live fee':'Review test fee'}</button>
+  {fee?.paid?<p role="status">{live?"Live Square payment recorded":"Square Sandbox payment recorded"} · {dollars(fee.amount??0)}</p>:fee?.available?<>
    <p>Headcount for the fee · {fee.baseline}</p>
    <label>Guests who arrived<input type="number" min={0} max={500} step={1} value={arrivals}
      disabled={busy||fee.noShow||fee.retry} onChange={event=>setArrivals(event.target.value)}/></label>
    {valid&&<p>{Math.max((fee.baseline??0)-count,0)} missing · {dollars(amount)}</p>}
    <button type="button" disabled={busy||!valid||amount===0} onClick={()=>void run('charge')}>
-    {fee.retry?'Retry same Sandbox payment':'Charge test fee'}
+    {fee.retry?'Retry same payment':live?'Charge guest card':'Charge test fee'}
    </button>
   </>:fee?.reason&&<p role="status">{fee.reason}</p>}
   {error&&<p role="alert">{error}</p>}

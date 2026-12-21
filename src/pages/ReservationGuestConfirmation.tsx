@@ -2,11 +2,12 @@ import {ReservationSquareSandbox} from '../components/ReservationSquareSandbox'
 import {ReservationRewards} from '../components/GuestRewards'
 import '../components/CanceledReservationActions.css'
 import {time12} from '../lib/time12'
-import {useEffect,useRef,useState} from 'react'
+import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {usePolicyContact} from './ReservationPrivacy'
 type GuestBooking={
  canceled?:boolean
+ square_card_required?:boolean
  guest_name?:string
  date:string
  time:string
@@ -18,8 +19,10 @@ type GuestBooking={
 const readToken=()=>new URLSearchParams(window.location.hash.slice(1)).get('token')??''
 export function ReservationGuestConfirmation(){
  const [token,setToken]=useState(readToken),[booking,setBooking]=useState<GuestBooking|null>(null),[busy,setBusy]=useState<'confirm'|'cancel'|null>(null),[error,setError]=useState('')
+ const [cardSaved,setCardSaved]=useState(false)
+ const markCardSaved=useCallback(()=>setCardSaved(true),[])
  const {contact,error:contactError}=usePolicyContact();const sequence=useRef(0),lock=useRef(false)
- useEffect(()=>{const change=()=>{sequence.current++;lock.current=false;setBusy(null);setToken(readToken());setBooking(null);setError('')};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change)},[])
+ useEffect(()=>{const change=()=>{sequence.current++;lock.current=false;setBusy(null);setToken(readToken());setBooking(null);setCardSaved(false);setError('')};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change)},[])
  useEffect(()=>{const ref=document.createElement('meta');ref.name='referrer';ref.content='no-referrer';document.head.append(ref);const ticket=++sequence.current;setBooking(null);if(!token){setError('This link is missing its private reservation code. Ask JusTini’s for a new link.');return()=>{sequence.current++;ref.remove()}}void Promise.resolve(supabase.rpc('reservation_guest_link_view',{p_token:token}).abortSignal(AbortSignal.timeout(15000))).then(r=>{if(ticket!==sequence.current)return;if(r.error)setError(r.error.message);else{setBooking(r.data);setError('')}}).catch(e=>{if(ticket===sequence.current)setError(String(e?.message??'Could not load this reservation. Reopen your link.'))});return()=>{sequence.current++;ref.remove()}},[token])
  async function submit(){
   if(lock.current)return
@@ -55,8 +58,9 @@ export function ReservationGuestConfirmation(){
      <summary>{booking.house_rules.title}</summary>
      <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{booking.house_rules.body}</div>
     </details>}
+    {booking.square_card_required&&<ReservationSquareSandbox key={token} token={token} live onSaved={markCardSaved}/>}
     <p>By confirming, you agree to the house rules above.</p>
-    <button type="button" className="primary-button" disabled={!!busy||!ready} onClick={()=>void submit()}>
+    <button type="button" className="primary-button" disabled={!!busy||!ready||(booking.square_card_required&&!cardSaved)} onClick={()=>void submit()}>
      {busy==='confirm'?'Confirming…':'Confirm reservation'}
     </button>
     {!ready&&<p role="alert">Ask JusTini’s for a fresh confirmation link.</p>}
