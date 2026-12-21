@@ -28,3 +28,7 @@ export async function createStaffConfirmationLink(id:string){
  if(missing(r.error))r=await supabase.rpc('reservation_guest_link_create',{p_id:id})
  return r
 }
+
+export function createStaffCardReminderLink(location:string,id:string){
+ return supabase.rpc('reservation_staff_card_reminder_link',{p_location:location,p_id:id})
+}
