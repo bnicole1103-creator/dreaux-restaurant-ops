@@ -1,3 +1,7 @@
+import {CalendarReservationActions} from './CalendarReservationActions'
+import {ReservationLinkContact} from './ReservationLinkContact'
+import {TaskDialog} from './TaskDialog'
+import {useAppAccess} from './AppAccess'
 import {ReservationDateBlocks} from './ReservationBlockNotice'
 import { useEffect, useMemo, useState } from 'react'
 import { capacityClock, planCapacity, type CapacityData } from '../lib/reservationCapacity'
@@ -49,7 +53,7 @@ function inquiryAvailability(data:CapacityData,inquiry:InquiryReservationSource)
  return {requested:requestedChecks,alternatives,verified:true}
 }
 
-export function ReservationDayOverview({data,inquiry}:{data:CapacityData;inquiry?:InquiryReservationSource}) {
+export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityData;inquiry?:InquiryReservationSource;onBooking?:(id:string)=>void}) {
  const availability=useMemo(()=>inquiry?inquiryAvailability(data,inquiry):null,[data,inquiry])
  const arrivals=useMemo(()=>{
   const groups=new Map<number|null,typeof data.bookings>()
@@ -81,7 +85,7 @@ export function ReservationDayOverview({data,inquiry}:{data:CapacityData;inquiry
    <ul>{bookings.map(row=>{
     const assigned=row.tableIds.flatMap(id=>tables.get(id)??[])
     const room=assigned[0]?.roomName || row.room
-    return <li key={row.id}><strong>{row.name}</strong> · {row.party??'?'} guests{row.live?' · Seated':''}
+    return <li key={row.id}>{onBooking&&!row.live?<button type="button" className="reservation-day-booking-link" onClick={()=>onBooking(row.id)} aria-label={'View reservation for '+row.name}><strong>{row.name}</strong></button>:<strong>{row.name}</strong>} · {row.party??'?'} guests{row.live?' · Seated':''}
      <small>{room?room+' · ':''}{assigned.length?assigned.map(table=>table.name).join(', '):'Tables pending'}</small>
     </li>
    })}</ul>
@@ -91,6 +95,8 @@ export function ReservationDayOverview({data,inquiry}:{data:CapacityData;inquiry
 
 export function InquiryDayOverview({location,inquiry}:{location:string;inquiry:InquiryReservationSource}){
  const date=inquiryReservationFields(inquiry).date
+ const canView=useAppAccess().can('floor','reservations')
+ const [bookingId,setBookingId]=useState<string|null>(null)
  const [data,setData]=useState<CapacityData|null>(null)
  const [error,setError]=useState('')
  const [loading,setLoading]=useState(false)
@@ -116,6 +122,30 @@ export function InquiryDayOverview({location,inquiry}:{location:string;inquiry:I
   <div className="reservation-day-heading"><h3>Bookings & availability</h3><button type="button" disabled={loading||!location} onClick={()=>setRevision(value=>value+1)}>{loading?'Checking…':'Refresh availability'}</button></div>
   <ReservationDateBlocks location={location} day={date}/>
   {error&&<p role="alert">Availability could not refresh. {data?.day===date?'Showing the last loaded day. ':''}{error}</p>}
-  {data?.day===date&&<ReservationDayOverview data={data} inquiry={inquiry}/>}
+  {data?.day===date&&<ReservationDayOverview data={data} inquiry={inquiry} onBooking={canView?setBookingId:undefined}/>}
+  {bookingId&&canView&&<OverviewBookingDetails key={location+bookingId} location={location} id={bookingId} onClose={()=>setBookingId(null)} onSaved={()=>{setBookingId(null);setRevision(value=>value+1)}}/>}
  </section>
+}
+
+function OverviewBookingDetails({location,id,onClose,onSaved}:{location:string;id:string;onClose:()=>void;onSaved:()=>void}){
+ const [booking,setBooking]=useState<{guest_name:string;reservation_date:string;reservation_time:string|null;party_size:number;notes:string|null;status:string}|null>(null)
+ const [editing,setEditing]=useState(false)
+ const [error,setError]=useState('')
+ useEffect(()=>{
+  const controller=new AbortController()
+  void Promise.resolve(supabase.from('reservations').select('guest_name,reservation_date,reservation_time,party_size,notes,status')
+   .eq('location_id',location).eq('id',id).abortSignal(AbortSignal.any([controller.signal,AbortSignal.timeout(15000)])).single())
+   .then(result=>{if(controller.signal.aborted)return;if(result.error)throw result.error;setBooking(result.data)})
+   .catch(error=>{if(!controller.signal.aborted)setError(String(error.message??error))})
+  return()=>controller.abort()
+ },[location,id])
+ return <TaskDialog title="Reservation details" busy={editing} onClose={onClose}>
+  {error?<p role="alert">{error}</p>:booking?<><h3>{booking.guest_name}</h3>
+   <p>{booking.reservation_date} · {time12(booking.reservation_time)||'Time pending'} · {booking.party_size} guests</p>
+   {booking.notes&&<p style={{whiteSpace:'pre-wrap'}}>{booking.notes}</p>}
+   <ReservationLinkContact location={location} reservationId={id} time={booking.reservation_time}/>
+   {!['seated','completed','cancelled','canceled','no_show','removed','departed'].includes(booking.status?.toLowerCase())&&
+    <CalendarReservationActions location={location} id={id} date={booking.reservation_date} accessPage="floor" disabled={false} onEditing={setEditing} onSaved={onSaved}/>}
+  </>:<p role="status">Loading reservation…</p>}
+ </TaskDialog>
 }

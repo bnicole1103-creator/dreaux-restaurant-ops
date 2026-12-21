@@ -1,5 +1,7 @@
 import { time12 } from './time12'
 
+export const inquiryFollowupStatuses = ['New','Ready for review','Awaiting guest','Contacted','Confirmed','Closed']
+
 export function normalizeInquiryStatus(value:string){
  const labels:Record<string,string>={new:'New',ready_for_review:'Ready for review',awaiting_guest:'Awaiting guest',contacted:'Contacted',booked:'Booked',confirmed:'Confirmed',closed:'Closed'}
  return labels[value?.trim().toLowerCase().replace(/[ -]+/g,'_')]??value??'New'
