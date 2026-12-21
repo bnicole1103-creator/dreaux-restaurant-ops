@@ -1,3 +1,4 @@
+import {ReservationCardOnFileIcon} from '../components/ReservationCardOnFileIcon'
 import {ReservationOccasionIcons} from '../components/ReservationOccasionIcons'
 import { ReservationQrButton } from '../components/ReservationQrButton'
 import { floorSeatingErrorMessage } from '../lib/floorSeatingError'
@@ -2207,6 +2208,7 @@ const [partySize, setPartySize] = useState(1)
                 >
                   {formatReservationTime(upcomingReservation.reservation_time)}<PageWord id="copy.93d18fae2672d0ce.1">·</PageWord>{' '}
                   {upcomingReservation.guest_name}
+                  <ReservationCardOnFileIcon location={locationId} reservationId={upcomingReservation.id}/>
                   <ReservationOccasionIcons reservation={upcomingReservation}/>
                 </span>
               )}
