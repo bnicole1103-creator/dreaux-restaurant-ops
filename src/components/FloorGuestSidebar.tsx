@@ -1,3 +1,4 @@
+import {ReservationCardOnFileIcon} from './ReservationCardOnFileIcon'
 import {ReservationOccasionIcons, type ReservationOccasion} from './ReservationOccasionIcons'
 import {ReservationDateBlocks} from './ReservationBlockNotice'
 import {CanceledReservationActions} from './CanceledReservationActions'
@@ -22,7 +23,7 @@ export function FloorGuestSidebar({location,day,reservations,canceledBookings,pa
    return <article key={r.id} className="floor-booking-row" data-assigning={assigningId===r.id}>
      <div className="floor-booking-summary">
        <button className="floor-guest-name" type="button" onClick={()=>onDetails(r.id)}>
-         <strong>{r.guest_name}<ReservationOccasionIcons reservation={r}/></strong>
+         <strong>{r.guest_name}<ReservationCardOnFileIcon location={location} reservationId={r.id}/><ReservationOccasionIcons reservation={r}/></strong>
          <small>{time12(r.reservation_time)||'Time pending'} · {r.party_size} guests</small>
        </button>
        <button className="floor-booking-assign" type="button" disabled={assignDisabled||busy||r.placement_locked}
