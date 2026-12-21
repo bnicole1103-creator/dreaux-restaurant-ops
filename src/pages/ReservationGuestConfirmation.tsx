@@ -1,3 +1,4 @@
+import {ReservationSquareSandbox} from '../components/ReservationSquareSandbox'
 import {ReservationRewards} from '../components/GuestRewards'
 import '../components/CanceledReservationActions.css'
 import {time12} from '../lib/time12'
@@ -41,12 +42,14 @@ export function ReservationGuestConfirmation(){
  }
  const ready=!!booking?.house_rules&&contact?.ready&&contact.version==='2026-11-06-reservation-sms-v2'
  const confirmed=booking?.policy_accepted&&booking?.booking_confirmed
+ const sandboxTest=new URLSearchParams(window.location.hash.slice(1)).get('square-test')==='1'
  return <main className="page" style={{maxWidth:760,margin:'24px auto',padding:24}}>
   <h1>Confirm your JusTini’s reservation</h1>
   {(error||contactError)&&<p role="alert">{error||contactError}</p>}
   {booking?.canceled ? <p role="status" className="reservation-canceled"><strong>Your reservation is canceled.</strong></p> : booking ? <>
    {booking.guest_name&&<p><strong>{booking.guest_name}</strong></p>}
    <p>{booking.date} at {time12(booking.time)} Central · {booking.guests} {booking.guests===1?'guest':'guests'}</p>
+   {sandboxTest ? booking.guests>=5?<ReservationSquareSandbox key={token} token={token}/>:<p>Square Sandbox card testing is available for parties of five or more.</p> : <>
    {confirmed ? <p role="status"><strong>Your reservation is confirmed.</strong></p> : <>
     {booking.house_rules&&<details>
      <summary>{booking.house_rules.title}</summary>
@@ -61,8 +64,9 @@ export function ReservationGuestConfirmation(){
    <button type="button" disabled={!!busy} onClick={()=>void cancel()}>
     {busy==='cancel'?'Canceling…':'Cancel reservation'}
    </button>
+   </>}
   </> : !error&&<p role="status">Loading your reservation…</p>}
-  {confirmed&&!booking?.canceled&&<ReservationRewards key={token} token={token}/>}
+  {confirmed&&!sandboxTest&&!booking?.canceled&&<ReservationRewards key={token} token={token}/>}
   {contact?.ready&&<p>Questions or changes? <a href={'mailto:'+contact.email}>{contact.email}</a> · {contact.phone}</p>}
   <p><a href="/privacy">Privacy Policy & Messaging Terms</a></p>
  </main>
