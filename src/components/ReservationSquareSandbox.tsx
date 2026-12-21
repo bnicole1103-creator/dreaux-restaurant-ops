@@ -121,7 +121,7 @@ export function ReservationSquareSandbox({token,live=false,onSaved}: {token: str
 
   return <section aria-label={live?"Card and reservation fee authorization":"Square Sandbox card test"}>
     <h2>{live?"Card on file":"Square Sandbox card test"}</h2>
-    {live?<><p>Parties of five or more need a card to confirm. There is no charge at booking.</p>
+    {live?<><p>Your booking isn’t complete until you add a card on file and tap Confirm. There is no charge at booking.</p>
       <p>Your whole party must arrive within 15 minutes of your reservation time. After that, the reservation is canceled and seating is based on walk-in availability.</p>
       <p>Update your party size at least 24 hours ahead. JusTini’s may charge $25 per missing guest based on the headcount at that cutoff, including a full no-show. For bookings made within 24 hours, the original headcount applies.</p></>:<p>Use a Square test card. Saving it leaves the reservation status unchanged and costs nothing.</p>}
     {saved ? <p role="status"><strong>{live?"Card saved. You can now confirm your reservation.":"Test card saved in Square Sandbox."}</strong></p> : <>
