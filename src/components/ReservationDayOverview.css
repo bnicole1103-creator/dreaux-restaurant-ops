@@ -7,3 +7,12 @@
 .reservation-day-arrivals>li{padding:10px 12px;background:var(--app-card);border:1px solid var(--app-border);border-radius:10px}
 .reservation-day-time{border-bottom:1px solid var(--app-border);padding-bottom:5px}
 .reservation-day-arrivals small{display:block}
+
+.reservation-day-overview .reservation-day-booking-link {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 0.35em 0;
+  text-align: start;
+  text-decoration: underline;
+}

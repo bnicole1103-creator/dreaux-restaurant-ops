@@ -6,9 +6,9 @@ import {notifyReservationsChanged} from '../lib/reservationSync'
 import {reservationToday} from './ManualReservation'
 import {useAppAccess} from './AppAccess'
 type Row={id:string;edit_version:number;guest_name:string;reservation_date:string;reservation_time:string|null;party_size:number;phone:string|null;email:string|null;notes:string|null;status:string}
-export function CalendarReservationActions({id,location,date,disabled,onEditing,onSaved}:{id:string;location:string;date:string;disabled:boolean;onEditing:(active:boolean)=>void;onSaved:(message:string)=>void}){
+export function CalendarReservationActions({id,location,date,disabled,onEditing,onSaved,accessPage='calendar'}:{id:string;location:string;date:string;disabled:boolean;accessPage?:'calendar'|'floor';onEditing:(active:boolean)=>void;onSaved:(message:string)=>void}){
  const access=useAppAccess(),[draft,setDraft]=useState<Row|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState('');const lock=useRef(false)
- const permitted=access.can('calendar','reservations'),past=date<reservationToday()
+ const permitted=access.can(accessPage,'reservations'),past=date<reservationToday()
  async function open(remove=false){
   if(lock.current||disabled||!permitted||past)return
   lock.current=true;setBusy(true);setError('');onEditing(true)
