@@ -1,3 +1,4 @@
+import {LargePartyFollowUp} from './LargePartyFollowUp'
 import { InquiryArrivalOffer } from './InquiryArrivalOffer'
 import {watchReservations} from '../lib/reservationRefresh'
 import {inquiryDetailLabel,inquiryDetailValue,inquiryFollowupStatuses,normalizeInquiryStatus} from '../lib/inquiryDisplay'
@@ -72,7 +73,7 @@ export function ReservationDayInquiries({location,day,onConfirmation,onChanged}:
  {saveError&&<p role="alert">Inquiry status could not be saved. {saveError}</p>}
  {notice&&<p role="status">Status saved · {modalStatus}</p>}
  {!modalRow&&!loading&&<p role="status">This inquiry is no longer pending.</p>}
- <dl>{Object.entries(selected.details).filter(([,v])=>!!v).map(([k,v])=><div key={k}><dt>{inquiryDetailLabel(k)}</dt><dd>{inquiryDetailValue(k,v)}</dd></div>)}</dl><p style={{whiteSpace:'pre-wrap'}}>{selected.notes}</p><InquiryDayOverview key={inquiryKey(selected)} location={location} inquiry={selected}/><div className="reservation-hub-controls"><button type="button" disabled={modalBlocked} onClick={()=>{if(modalRow)setConvert(modalRow)}}>Review & add → confirmation</button><button type="button" disabled={modalBlocked} onClick={()=>setReply(true)}>Requested time unavailable · guest options</button></div>{reply&&<section><InquiryArrivalOffer key={inquiryKey(selected)} location={location} inquiry={selected}/></section>}</div></TaskDialog>}
+ <dl>{Object.entries(selected.details).filter(([,v])=>!!v).map(([k,v])=><div key={k}><dt>{inquiryDetailLabel(k)}</dt><dd>{inquiryDetailValue(k,v)}</dd></div>)}</dl><p style={{whiteSpace:'pre-wrap'}}>{selected.notes}</p><LargePartyFollowUp key={inquiryKey(selected)} inquiry={selected}/><InquiryDayOverview key={inquiryKey(selected)} location={location} inquiry={selected}/><div className="reservation-hub-controls"><button type="button" disabled={modalBlocked} onClick={()=>{if(modalRow)setConvert(modalRow)}}>Review & add → confirmation</button><button type="button" disabled={modalBlocked} onClick={()=>setReply(true)}>Requested time unavailable · guest options</button></div>{reply&&<section><InquiryArrivalOffer key={inquiryKey(selected)} location={location} inquiry={selected}/></section>}</div></TaskDialog>}
  {convert&&<InquiryReservationDialog location={location} inquiry={convert} onClose={()=>setConvert(null)} onSaved={()=>{setRevision(n=>n+1);onChanged()}} onReservationSaved={r=>{const row=convert;setConvert(null);setSelected(null);onConfirmation(r.reservation_id,row.name,r.reservation_date)}}/>}
  </section>
 }
