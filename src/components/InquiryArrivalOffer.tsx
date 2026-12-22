@@ -3,7 +3,8 @@ import { inquiryReservationFields } from '../lib/inquiryReservationFields'
 import { inquirySeatingPreference } from '../lib/reservationSeating'
 import { useEffect, useRef, useState } from 'react'
 import type { InquiryReservationSource } from './InquiryReservationDialog'
-import { availableInquiryArrivalOffers, arrivalClockValue, maxInquiryOfferTimes } from '../lib/inquiryArrivalOptions'
+import { type availableInquiryArrivalOffers, arrivalClockValue, maxInquiryOfferTimes } from '../lib/inquiryArrivalOptions'
+import {bookingPlanning} from '../lib/bookingPlanningWorker'
 import { time12 } from '../lib/time12'
 import { confirmationOrigin } from '../lib/reservationConfirmation'
 import { messageComposerUrl } from '../lib/messageComposer'
@@ -57,7 +58,7 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
         p_location_id: location, p_day: inquiry.date,
       }).abortSignal(AbortSignal.timeout(15000))
       if (capacity.error) throw capacity.error
-      const arrivals = capacity.data?.configured ? availableInquiryArrivalOffers(capacity.data, inquiry) : []
+      const arrivals = capacity.data?.configured ? await bookingPlanning('offers',[capacity.data,inquiry]) : []
       setAvailability({ arrivals, fingerprint: capacity.data?.fingerprint ?? null })
       setChosenMinutes(current => current.filter(minute => arrivals.some(option => option.minute === minute)))
     } catch (caught) {
