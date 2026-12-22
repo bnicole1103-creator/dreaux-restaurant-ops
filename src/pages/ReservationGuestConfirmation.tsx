@@ -45,6 +45,7 @@ export function ReservationGuestConfirmation(){
  }
  const ready=!!booking?.house_rules&&contact?.ready&&contact.version==='2026-11-06-reservation-sms-v2'
  const confirmed=booking?.policy_accepted&&booking?.booking_confirmed
+ const hasFeeDisclosure=/25[^.;\n]{0,40}per missing (?:guest|person)/i.test(booking?.house_rules?.body??'')
  const sandboxTest=new URLSearchParams(window.location.hash.slice(1)).get('square-test')==='1'
  return <main className="page" style={{maxWidth:760,margin:'24px auto',padding:24}}>
   <h1>Confirm your JusTini’s reservation</h1>
@@ -57,6 +58,7 @@ export function ReservationGuestConfirmation(){
     {booking.house_rules&&(booking.square_card_required?<section>
      <h2>{booking.house_rules.title}</h2>
      <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{booking.house_rules.body}</div>
+     {!hasFeeDisclosure&&<p>JusTini’s may charge $25 per missing guest, including a full no-show, based on the headcount 24 hours before your reservation. For bookings made within 24 hours, the original headcount applies. There is no charge at booking.</p>}
      <ReservationSquareSandbox key={token} token={token} live onSaved={markCardSaved}/>
     </section>:<details>
      <summary>{booking.house_rules.title}</summary>
