@@ -4,57 +4,42 @@ import {TaskDialog} from './TaskDialog'
 import {useAppAccess} from './AppAccess'
 import {ReservationDateBlocks} from './ReservationBlockNotice'
 import { useEffect, useMemo, useState } from 'react'
-import { capacityClock, planCapacity, type CapacityData } from '../lib/reservationCapacity'
-import { inquiryClock, inquiryReservationFields } from '../lib/inquiryReservationFields'
-import { inquirySeatingPreference, seatingArea } from '../lib/reservationSeating'
+import { capacityClock, type CapacityData } from '../lib/reservationCapacity'
+import { inquiryReservationFields } from '../lib/inquiryReservationFields'
+import type {inquiryAvailability} from '../lib/inquiryAvailability'
 import { supabase } from '../lib/supabase'
 import { time12 } from '../lib/time12'
 import type { InquiryReservationSource } from './InquiryReservationDialog'
 import './ReservationDayOverview.css'
 
-const central = 'America/Chicago'
-const slotClock = new Intl.DateTimeFormat('en-GB',{timeZone:central,hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
 const serviceDate = new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric'})
-const timeFields = [
- ['First time','eventTime','time','firstTime','preferred_time','preferredTime','reservation_time'],
- ['Second time','secondTime','second_preferred_time'],
- ['Third time','thirdTime','third_preferred_time'],
-]
-
-function inquiryAvailability(data:CapacityData,inquiry:InquiryReservationSource) {
- const fields=inquiryReservationFields(inquiry)
- if(!data.configured||data.config.closed||!fields.size)return null
- const requested=[...new Set(timeFields.map(keys=>keys.map(key=>inquiryClock(inquiry.details[key])).find(Boolean)).filter((time):time is string=>!!time))]
- const party=Number(fields.size),duration=data.config.duration,seating=inquirySeatingPreference(inquiry.details)
- const slots=data.slots.filter(slot=>slot.value>=data.now&&slot.value+duration+data.config.buffer<=data.close)
- const baseline=planCapacity(data)
- const planAt=(minute:number)=>{
-  const plan=planCapacity(data,{id:'candidate',name:'Inquiry',party,start:minute,end:minute+duration,tableIds:[],room:'',version:0,seating})
-  const area=plan.ok?seatingArea(data.tables.filter(t=>plan.assignments.candidate?.includes(t.id))):''
-  return {area,exhausted:plan.exhausted}
- }
- if(!baseline.ok)return {requested:requested.map(time=>({time,label:'Needs staff review'})),alternatives:[],verified:false}
- const clock=(value:number)=>slotClock.format(new Date(value*60000))
- const requestedChecks=requested.map(time=>{
-  const slot=slots.find(s=>clock(s.value)===time)
-  if(!slot)return {time,label:'Outside available arrival times'}
-  const check=planAt(slot.value)
-  return {time,label:check.area || (check.exhausted?'Needs staff review':'No fitting tables')}
- })
- const alternatives:{minute:number;area:string}[]=[]
- const requestedSlot=data.slots.find(slot=>clock(slot.value)===requested[0])?.value
- const candidates=requestedSlot===undefined?slots:[...slots].sort((a,b)=>Math.abs(a.value-requestedSlot)-Math.abs(b.value-requestedSlot)||a.value-b.value)
- for(const slot of candidates){
-  if(requested.includes(clock(slot.value)))continue
-  const {area}=planAt(slot.value)
-  if(area)alternatives.push({minute:slot.value,area})
-  if(alternatives.length===3)break
- }
- return {requested:requestedChecks,alternatives,verified:true}
-}
 
 export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityData;inquiry?:InquiryReservationSource;onBooking?:(id:string)=>void}) {
- const availability=useMemo(()=>inquiry?inquiryAvailability(data,inquiry):null,[data,inquiry])
+ const [result,setResult]=useState<{
+  data:CapacityData;inquiry:InquiryReservationSource;availability?:ReturnType<typeof inquiryAvailability>;error?:boolean
+ }|null>(null)
+ useEffect(()=>{
+  if(!inquiry)return
+  let worker:Worker
+  try{
+   worker=new Worker(new URL('../lib/inquiryAvailability.worker.ts',import.meta.url),{type:'module'})
+  }catch{
+   setResult({data,inquiry,error:true})
+   return
+  }
+  const finish=(outcome:{availability?:ReturnType<typeof inquiryAvailability>;error?:boolean})=>{
+   clearTimeout(timeout)
+   worker.terminate()
+   setResult({data,inquiry,...outcome})
+  }
+  const timeout=window.setTimeout(()=>finish({error:true}),10000)
+  worker.onmessage=event=>finish(event.data)
+  worker.onerror=()=>finish({error:true})
+  worker.postMessage({day:data,inquiry})
+  return()=>{clearTimeout(timeout);worker.terminate()}
+ },[data,inquiry])
+ const current=result?.data===data&&result.inquiry===inquiry?result:null
+ const availability=current?.availability
  const arrivals=useMemo(()=>{
   const groups=new Map<number|null,typeof data.bookings>()
   const sorted=[...data.bookings].sort((a,b)=>(a.start??Infinity)-(b.start??Infinity)||String(a.name??'').localeCompare(String(b.name??'')))
@@ -73,6 +58,8 @@ export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityDa
   <p><strong>{data.bookings.length} {data.bookings.length===1?'party':'parties'} · {guests} guests</strong>{data.configured&&!data.config.closed&&<> · {capacityClock(data.open)}–{capacityClock(data.close)} Central</>}</p>
   {!data.configured&&<p role="status">Service settings are needed to verify availability.</p>}
   {data.configured&&data.config.closed&&<p role="status">Closed for reservations.</p>}
+  {inquiry&&!current&&<p role="status">Checking requested times…</p>}
+  {current?.error&&<p role="status">Availability could not be verified. Review the bookings below or refresh availability.</p>}
   {availability&&<div className="reservation-day-availability">
    {!!availability.requested.length&&<><h4>Requested times</h4><ul>{availability.requested.map(row=><li key={row.time}><strong>{time12(row.time)}</strong> · {row.label}</li>)}</ul></>}
    <h4>{availability.requested.length?'Nearby available times':'Available times'}</h4>

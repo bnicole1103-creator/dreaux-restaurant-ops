@@ -21,10 +21,20 @@ export function ReservationDayInquiries({location,day,onConfirmation,onChanged}:
  const [savingStatus,setSavingStatus]=useState<string|null>(null),[saveError,setSaveError]=useState('')
  const [draftStatus,setDraftStatus]=useState('')
  const statusLock=useRef(false)
- const known=useRef<Set<string>|null>(null),seq=useRef(0)
+ const known=useRef<Set<string>|null>(null),seq=useRef(0),reviewing=useRef(false)
+ reviewing.current=!!selected||!!convert||!!savingStatus
  useEffect(()=>{known.current=null;setRows([]);setLast('');setNewCount(0);setNotice('');setSaveError('');setSelected(null);setConvert(null)},[location,day])
- useEffect(()=>{if(!allowed||!location)return;let active=true;const refresh=async()=>{if(document.visibilityState==='hidden')return;const ticket=++seq.current;setLoading(true);try{
-  const results=await Promise.allSettled([requestStudio(location),Promise.resolve(supabase.rpc('inquiry_combined_host_load',{p_location_id:location}).abortSignal(AbortSignal.timeout(20000))),Promise.resolve(supabase.rpc('inquiry_reservation_links',{p_location_id:location}).abortSignal(AbortSignal.timeout(20000))),Promise.resolve(supabase.rpc('inquiry_archive_list',{p_location_id:location}).abortSignal(AbortSignal.timeout(20000)))])
+ useEffect(()=>{if(!allowed||!location)return;let active=true,running=false;const refresh=async()=>{if(running||document.visibilityState==='hidden')return;running=true;const ticket=++seq.current;setLoading(true)
+  let timer:ReturnType<typeof setTimeout>|undefined
+  try{
+  const signal=AbortSignal.timeout(20000)
+  const results=await Promise.race([
+   Promise.allSettled([requestStudio(location,undefined,signal),
+    supabase.rpc('inquiry_combined_host_load',{p_location_id:location}).abortSignal(signal),
+    supabase.rpc('inquiry_reservation_links',{p_location_id:location}).abortSignal(signal),
+    supabase.rpc('inquiry_archive_list',{p_location_id:location}).abortSignal(signal)]),
+   new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(Error('Inquiry refresh timed out. Try Refresh inquiries.')),22000)}),
+  ])
   if(!active||ticket!==seq.current)return;
   const problems=results.flatMap((r,i)=>r.status==='rejected'?[['Guest inbox','Host inbox','Linked bookings','Archive'][i]+': '+String(r.reason?.message??r.reason)]:i>0&&(r.value as any).error?[String((r.value as any).error.message)]:[])
   if(problems.length)throw Error(problems.join(' · '))
@@ -34,7 +44,7 @@ export function ReservationDayInquiries({location,day,onConfirmation,onChanged}:
   const next=inquiryQueue(pending,'All','','open','all',day)
   if(known.current){const added=next.filter(r=>!known.current!.has(inquiryKey(r))).length;if(added)setNewCount(n=>n+added)}
   known.current=new Set(next.map(inquiryKey));setRows(next);setLast(new Date().toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour12:true}));setError('')
- }catch(e){if(active&&ticket===seq.current)setError(String((e as Error).message??e))}finally{if(active&&ticket===seq.current)setLoading(false)}};void refresh();const stop=watchReservations(location,()=>void refresh());return()=>{active=false;seq.current++;stop()}},[location,day,allowed,revision])
+ }catch(e){if(active&&ticket===seq.current)setError(String((e as Error).message??e))}finally{clearTimeout(timer);running=false;if(active&&ticket===seq.current)setLoading(false)}};void refresh();const stop=watchReservations(location,()=>{if(!reviewing.current)void refresh()});return()=>{active=false;seq.current++;stop()}},[location,day,allowed,revision])
  async function updateStatus(row:ManagementInquiry,status:string){
   if(statusLock.current||error||status===normalizeInquiryStatus(row.status))return
   const key=inquiryKey(row)
