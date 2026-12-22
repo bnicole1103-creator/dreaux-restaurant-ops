@@ -165,14 +165,16 @@ export function ReservationInquiryPage({initialDate, initialLocationId, onEditor
     setLoading(true)
     setError('')
     try {
-      const result = await supabase.rpc('reservation_inquiry_load', {
-        p_location_id: location,
-      })
+      const signal=AbortSignal.timeout(15000)
+      const [result,archived]=await Promise.all([
+        supabase.rpc('reservation_inquiry_load',{p_location_id:location}).abortSignal(signal),
+        supabase.rpc('inquiry_archive_list',{p_location_id:location}).abortSignal(signal),
+      ])
       if (result.error) throw result.error
       setCanManage(Boolean(result.data?.can_manage))
       setPresets((result.data?.presets ?? []) as Preset[])
       setDraftPresets((result.data?.presets ?? []) as Preset[])
-      const archived=await supabase.rpc('inquiry_archive_list',{p_location_id:location});if(archived.error)throw archived.error
+      if(archived.error)throw archived.error
       const hidden=new Set((archived.data??[]).filter((a:{source:string})=>a.source==='Host').map((a:{inquiry_id:string})=>a.inquiry_id))
       setRecent(((result.data?.recent ?? []) as Inquiry[]).filter(r=>!hidden.has(r.id)))
     } catch (caught) {
@@ -288,7 +290,7 @@ export function ReservationInquiryPage({initialDate, initialLocationId, onEditor
         <ScreenText id="ReservationInquiryPage.intro">Use this form to save a request for follow-up while availability is being checked. Parties over 15 go to private party follow-up.</ScreenText>
       </p>
 
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error} {locationId&&!loading&&!saving&&<button type="button" onClick={()=>void load(locationId)}>Retry loading inquiry tools</button>}</p>}
       {loading && <p role="status"><ScreenText id="ReservationInquiryPage.loading">Loading inquiry tools…</ScreenText></p>}
 
       {!loading && (
