@@ -125,7 +125,7 @@ export function ReservationSquareSandbox({token,live=false,onSaved}: {token: str
     {saved ? <p role="status"><strong>{live?"Card saved. You can now confirm your reservation.":"Test card saved in Square Sandbox."}</strong></p> : <>
       <div ref={host}/>
       <label><input type="checkbox" checked={consent} disabled={busy} onChange={event=>setConsent(event.target.checked)}/>
-        {live?"I authorize JusTini’s to save this card and charge the reservation fee above if it applies.":"I agree to save this test card in Square Sandbox for this reservation."}</label>
+        {live?"I authorize JusTini’s to save this card and charge the reservation fee described above if it applies.":"I agree to save this test card in Square Sandbox for this reservation."}</label>
       <button type="button" className="primary-button" disabled={!ready||!consent||busy} onClick={()=>void save()}>
         {busy?'Saving…':live?'Save card':'Save test card'}
       </button>
