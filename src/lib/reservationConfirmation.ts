@@ -11,8 +11,8 @@ export function confirmationWorkflowLabel(state:ConfirmationState|null){
 }
 export const confirmationOrigin='https://justinis-nola.vercel.app'
 export function confirmationInvitation(link:string,opening=false,cardRequired=false){
- if(cardRequired)return `JusTini’s New Orleans: ${opening?'A spot opened up for your party! ':''}Your booking isn’t complete until you add a card on file and tap Confirm. There’s no charge at booking. Use this secure link:\n${link}`
- return `JusTini’s New Orleans: ${opening?'A spot opened up for your party! ':''}Please review and confirm your reservation here:\n${link}`
+ const invitation = `JusTini’s New Orleans: ${opening?'A spot opened up for your party! ':''}Please review and confirm your reservation here:\n${link}`
+ return cardRequired ? invitation+'\n\nFor parties of 5 or more, your booking isn’t complete until you add a card on file and tap Confirm. There’s no charge at booking.' : invitation
 }
 
 export function reservationCardReminder(link:string){

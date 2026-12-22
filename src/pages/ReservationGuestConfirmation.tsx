@@ -54,11 +54,17 @@ export function ReservationGuestConfirmation(){
    <p>{booking.date} at {time12(booking.time)} Central · {booking.guests} {booking.guests===1?'guest':'guests'}</p>
    {sandboxTest ? booking.guests>=5?<ReservationSquareSandbox key={token} token={token}/>:<p>Square Sandbox card testing is available for parties of five or more.</p> : <>
    {confirmed ? <p role="status"><strong>Your reservation is confirmed.</strong></p> : <>
-    {booking.house_rules&&<details>
+    {booking.house_rules&&(booking.square_card_required?<section>
+     <h2>{booking.house_rules.title}</h2>
+     <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{booking.house_rules.body}</div>
+     <p><strong>Card required for parties of 5 or more.</strong> Your booking isn’t complete until you add a card on file and tap Confirm reservation. There’s no charge at booking.</p>
+     <p>Your whole party must arrive within 15 minutes of your reservation time. After that, the reservation is canceled and seating is based on walk-in availability.</p>
+     <p>Update your party size at least 24 hours ahead. JusTini’s may charge $25 per missing guest based on the headcount at that cutoff, including a full no-show. For bookings made within 24 hours, the original headcount applies.</p>
+     <ReservationSquareSandbox key={token} token={token} live onSaved={markCardSaved}/>
+    </section>:<details>
      <summary>{booking.house_rules.title}</summary>
      <div style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{booking.house_rules.body}</div>
-    </details>}
-    {booking.square_card_required&&<ReservationSquareSandbox key={token} token={token} live onSaved={markCardSaved}/>}
+    </details>)}
     <p>By confirming, you agree to the house rules above.</p>
     <button type="button" className="primary-button" disabled={!!busy||!ready||(booking.square_card_required&&!cardSaved)} onClick={()=>void submit()}>
      {busy==='confirm'?'Confirming…':'Confirm reservation'}
