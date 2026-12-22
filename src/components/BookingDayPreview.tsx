@@ -1,12 +1,13 @@
 import { seatingArea, type SeatingPreference } from '../lib/reservationSeating'
 import {ReservationPlanReview} from './ReservationPlanReview'
-import {replanReservations,planReservationBooking} from '../lib/reservationPlanning'
-import {useEffect,useState} from 'react'
+import {bookingPlanning} from '../lib/bookingPlanningWorker'
+import {useEffect,useMemo,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {useReservationRevision} from '../lib/reservationSync'
-import {arrivalChoices} from '../lib/arrivalChoices'
 import {capacityClock,type CapacityData,type CapacityBooking} from '../lib/reservationCapacity'
-export function BookingDayPreview({location,day,party,room,time,onTime,tableIds=[],manualRefresh=false,seating,preferRoom=false}:{manualRefresh?:boolean;preferRoom?:boolean;seating?:SeatingPreference;tableIds?:string[];location:string;day:string;party:number;room:string;time:string;onTime:(time:string)=>void}){
+const emptyTables:string[]=[]
+const arrivalClock=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Chicago',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})
+export function BookingDayPreview({location,day,party,room,time,onTime,tableIds=emptyTables,manualRefresh=false,seating,preferRoom=false}:{manualRefresh?:boolean;preferRoom?:boolean;seating?:SeatingPreference;tableIds?:string[];location:string;day:string;party:number;room:string;time:string;onTime:(time:string)=>void}){
  const [snapshot,setSnapshot]=useState<{key:string;data:CapacityData}|null>(null)
  const [refresh,setRefresh]=useState({key:'',loading:false,error:''})
  const [manualRevision,setManualRevision]=useState(0)
@@ -24,11 +25,27 @@ export function BookingDayPreview({location,day,party,room,time,onTime,tableIds=
    .catch(e=>{if(!controller.signal.aborted)setRefresh({key,loading:false,error:String(e.message??e)})})
   return()=>controller.abort()
  },[location,day,key,revision,manualRevision])
- const start=data?.slots.find(s=>new Intl.DateTimeFormat('en-GB',{timeZone:'America/Chicago',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(s.value*60000))===time.slice(0,5))?.value
- const candidate:CapacityBooking|null=data?.configured&&!data.config.closed&&start!=null&&start>=data.now&&start<=data.close-15&&Number.isInteger(party)&&party>0?{id:'candidate',name:'New reservation',party,start,end:start+data.config.duration,tableIds,room,version:0,seating}:null
- const baseline=data?replanReservations(data):null
- const reviewed=data&&candidate?planReservationBooking(data,candidate,preferRoom):null
- const options=data&&data.configured&&!data.config.closed&&party>0?arrivalChoices(data,party,room,data.config.duration,time||data.config.open,seating,preferRoom):[]
- return <section aria-label="Selected day reservations and availability"><h3>Reservations & availability · {day||'Choose a date'}</h3>{manualRefresh&&day&&<button type="button" disabled={loading} onClick={()=>setManualRevision(value=>value+1)}>{loading?'Checking availability…':'Refresh availability'}</button>}{!manualRefresh&&loading&&!data&&<p role="status">Checking this day…</p>}{error&&<p role="alert">Day list unavailable: {error}</p>}{data&&<><p>Service: {capacityClock(data.open)} – {capacityClock(data.close)}. Last arrival: {capacityClock(data.close-15)}.</p>{seating&&reviewed?.ok&&<p>Available seating: {seatingArea(data.tables.filter(t=>reviewed.assignments.candidate?.includes(t.id)))}</p>}{candidate&&baseline&&<ReservationPlanReview data={data} candidate={candidate} plan={reviewed??baseline} existingPlan={baseline}/>}
-{!candidate&&!baseline?.ok&&<p role="alert">Existing table assignments need review: {baseline?.reason}</p>}{options.length>0?<><p>Nearest verified times and suggested tables:</p>{options.map(s=>{const start=s.value;const p=planReservationBooking(data,{id:'candidate',name:'New reservation',party,start,end:start+data.config.duration,tableIds:[],room,version:0,seating},preferRoom);return <button key={s.value} type="button" onClick={()=>onTime(s.time)}>{s.label}{seating&&s.area?' · '+s.area:''} · {(p.assignments.candidate??[]).map(id=>data.tables.find(t=>t.id===id)?.name).join(' + ')}</button>})}</>:<p>{party<1?'Enter the party size to see fitting times and tables.':data.config.closed?'This service day is closed.':!data.configured?'Save recurring service settings first.':'No verified alternatives found for this party and room. Review the list below or another date.'}</p>}<details open><summary>Day list · {data.bookings.length} loaded parties</summary>{!data.bookings.length&&<p>No active bookings or seated parties loaded for this service window.</p>}{[...data.bookings].sort((a,b)=>(a.start??0)-(b.start??0)).map(b=><p key={b.id}><strong>{b.name} · {b.party} guests · {data.day} · {b.start==null?'Time missing':capacityClock(b.start)}</strong> · {b.live?'Seated':'Reservation'} · {b.tableIds.map(id=>data.tables.find(t=>t.id===id)?.name??id).join(' + ')||'Tables unassigned'}</p>)}</details><p>Suggestions are checked again when saving. The list includes adjacent-day parties overlapping this service window.</p></>}</section>
+ const start=data?.slots.find(s=>arrivalClock.format(new Date(s.value*60000))===time.slice(0,5))?.value
+ const candidate=useMemo<CapacityBooking|null>(()=>data?.configured&&!data.config.closed&&start!=null&&start>=data.now&&start<=data.close-15&&Number.isInteger(party)&&party>0
+  ?{id:'candidate',name:'New reservation',party,start,end:start+data.config.duration,tableIds,room,version:0,seating}:null,
+  [data,start,party,tableIds,room,seating])
+ const [computed,setComputed]=useState<Awaited<ReturnType<typeof bookingPlanning<'preview'>>>|null>(null)
+ const [planError,setPlanError]=useState('')
+ useEffect(()=>{
+  setComputed(null)
+  setPlanError('')
+  if(!data)return
+  const controller=new AbortController()
+  const timer=setTimeout(()=>{
+   void bookingPlanning('preview',[data,candidate,party,room,time,seating,preferRoom],controller.signal)
+    .then(result=>{if(!controller.signal.aborted)setComputed(result)})
+    .catch(error=>{if(!controller.signal.aborted)setPlanError(String(error.message??error))})
+  },150)
+  return()=>{clearTimeout(timer);controller.abort()}
+ },[data,candidate,party,room,time,seating,preferRoom])
+ const baseline=computed?.baseline
+ const reviewed=computed?.reviewed
+ const options=computed?.options??[]
+ return <section aria-label="Selected day reservations and availability"><h3>Reservations & availability · {day||'Choose a date'}</h3>{manualRefresh&&day&&<button type="button" disabled={loading} onClick={()=>setManualRevision(value=>value+1)}>{loading?'Checking availability…':'Refresh availability'}</button>}{!manualRefresh&&loading&&!data&&<p role="status">Checking this day…</p>}{error&&<p role="alert">Day list unavailable: {error}</p>}{data&&<>{!computed&&<p role="status">{planError||"Checking table options…"}</p>}<p>Service: {capacityClock(data.open)} – {capacityClock(data.close)}. Last arrival: {capacityClock(data.close-15)}.</p>{seating&&reviewed?.ok&&<p>Available seating: {seatingArea(data.tables.filter(t=>reviewed.assignments.candidate?.includes(t.id)))}</p>}{candidate&&baseline&&<ReservationPlanReview data={data} candidate={candidate} plan={reviewed??baseline} existingPlan={baseline}/>}
+{!candidate&&baseline&&!baseline.ok&&<p role="alert">Existing table assignments need review: {baseline?.reason}</p>}{options.length>0?<><p>Nearest verified times and suggested tables:</p>{options.map(s=><button key={s.value} type="button" onClick={()=>onTime(s.time)}>{s.label}{seating&&s.area?' · '+s.area:''}{s.tableNames?' · '+s.tableNames:''}</button>)}</>:computed&&<p>{party<1?'Enter the party size to see fitting times and tables.':data.config.closed?'This service day is closed.':!data.configured?'Save recurring service settings first.':'No verified alternatives found for this party and room. Review the list below or another date.'}</p>}<details open><summary>Day list · {data.bookings.length} loaded parties</summary>{!data.bookings.length&&<p>No active bookings or seated parties loaded for this service window.</p>}{[...data.bookings].sort((a,b)=>(a.start??0)-(b.start??0)).map(b=><p key={b.id}><strong>{b.name} · {b.party} guests · {data.day} · {b.start==null?'Time missing':capacityClock(b.start)}</strong> · {b.live?'Seated':'Reservation'} · {b.tableIds.map(id=>data.tables.find(t=>t.id===id)?.name??id).join(' + ')||'Tables unassigned'}</p>)}</details><p>Suggestions are checked again when saving. The list includes adjacent-day parties overlapping this service window.</p></>}</section>
 }
