@@ -6,7 +6,7 @@ import type {CapacityData} from '../lib/reservationCapacity'
 import {notifyReservationsChanged} from '../lib/reservationSync'
 
 type Result={row:AgentInquiry;label:string;reason:string;reservationId?:string}
-type Background={enabled:boolean;enabled_at:string|null;last_run_at:string|null;last_error:string|null;last_reviewed:number;last_booked:number;running:boolean;scheduler:{last_ping_at:string|null;feed_ok:boolean|null;feed_checked_at:string|null}|null}
+type Background={enabled:boolean;enabled_at:string|null;last_run_at:string|null;last_error:string|null;last_reviewed:number;last_booked:number;running:boolean;scheduler:{last_ping_at:string|null;feed_ok:boolean|null;feed_checked_at:string|null;sms_checked_at:string|null;sms_health:{ready:boolean;account:boolean;auth:boolean;service:boolean;provider:boolean;sender:boolean;enabled:boolean}|null}|null}
 const clock=(value:string|null|undefined)=>value?new Date(value).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})+' CT':'Not yet'
 const limit=8
 const err=(value:unknown)=>String((value as {message?:string})?.message??'Unknown error')
@@ -34,7 +34,7 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
  useEffect(()=>{setBackground(null);setBackgroundError('');void loadBackground();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void loadBackground()},30000);return()=>{window.clearInterval(timer);backgroundRevision.current++}},[location])
  async function changeBackground(enabled:boolean){
   if(backgroundBusy||busy||disabled||!background)return
-  if(enabled&&!window.confirm('Enable 24/7 automatic booking for NEW inquiries from now on? Available requests will be saved as pending reservations. Staff must send confirmation/card links and review exceptions. Existing inbox requests will not be processed automatically.'))return
+  if(enabled&&!window.confirm('Enable 24/7 automatic booking for NEW inquiries from now on? Available requests will be saved as pending reservations. The agent sends one confirmation/card link only with verified guest text permission and a healthy messaging connection; otherwise staff follow up. Existing inbox requests will not be processed automatically.'))return
   paused.current=true;setAuto(false);setBackgroundBusy(true)
   try{await loadBackground(enabled);onRefresh()}finally{if(alive.current)setBackgroundBusy(false)}
  }
@@ -123,8 +123,9 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
  function stop(){paused.current=true;setAuto(false);setStatus('Paused. An in-flight save or send may still finish; check its result.')}
  return <section className="card" aria-label="Reservation agent"><h3>Reservation agent</h3>
  <div className="reservation-hub-card"><strong>24/7 background agent · {background?(background.enabled?'Enabled':'Paused'):'Checking status'}</strong>
- <p>Runs every minute without an open inbox. Books new straightforward requests only; staff send confirmation/card links and handle exceptions.</p>
+ <p>Runs every minute without an open inbox. Books new straightforward requests and sends one confirmation/card link when messaging is verified and the guest explicitly opts in. Staff handle exceptions.</p>
  {background&&<><p>Scheduler: {background.scheduler?.last_ping_at&&Date.now()-Date.parse(background.scheduler.last_ping_at)<180000?'Online':'Not verified'} · Guest inquiry feed: {background.scheduler?.feed_ok===true?'Connected':background.scheduler?.feed_ok===false?'Unavailable':'Not verified'}</p><p>Last check: {clock(background.last_run_at)} · {background.last_reviewed} reviewed · {background.last_booked} booked{background.running?' · Processing…':''}</p>{background.last_error&&<p role="alert">{background.last_error}</p>}</>}
+ {background&&<p role="status">Automatic confirmation texts: {background.scheduler?.sms_health?.ready&&background.scheduler.sms_checked_at&&Date.now()-Date.parse(background.scheduler.sms_checked_at)<1200000?'Ready · opted-in guest forms only':background.scheduler?.sms_health?'Not ready · staff must send links':'Awaiting messaging check'}{background.scheduler?.sms_health&&!background.scheduler.sms_health.ready?' · '+(!background.scheduler.sms_health.account||!background.scheduler.sms_health.auth||!background.scheduler.sms_health.service?'Twilio credentials incomplete':!background.scheduler.sms_health.provider||!background.scheduler.sms_health.sender?'Messaging service or sender not verified':!background.scheduler.sms_health.enabled?'Automatic SMS is disabled':'Check messaging settings'):''}</p>}
  {backgroundError&&<p role="alert">Background status unavailable: {backgroundError}</p>}
  <div className="reservation-hub-controls"><button type="button" disabled={disabled||busy||backgroundBusy||!background||(!background.enabled&&(!background.scheduler?.feed_ok||!background.scheduler.last_ping_at||Date.now()-Date.parse(background.scheduler.last_ping_at)>180000))} onClick={()=>void changeBackground(!background?.enabled)}>{background?.enabled?'Pause 24/7 agent':'Enable 24/7 agent'}</button><button type="button" disabled={backgroundBusy} onClick={()=>void loadBackground()}>Refresh status</button></div>
  </div><p>{background?.enabled?'Background agent active · Manual review is available.':auto?'Automatic booking is active · Keep this inbox open and visible.':'Inbox booking paused · Review first or start automatic booking.'} {queue.length} new or ready inquiries loaded.</p>
