@@ -6,13 +6,38 @@ import type {CapacityData} from '../lib/reservationCapacity'
 import {notifyReservationsChanged} from '../lib/reservationSync'
 
 type Result={row:AgentInquiry;label:string;reason:string;reservationId?:string}
+type Background={enabled:boolean;enabled_at:string|null;last_run_at:string|null;last_error:string|null;last_reviewed:number;last_booked:number;running:boolean;scheduler:{last_ping_at:string|null;feed_ok:boolean|null;feed_checked_at:string|null}|null}
+const clock=(value:string|null|undefined)=>value?new Date(value).toLocaleString('en-US',{timeZone:'America/Chicago',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',hour12:true})+' CT':'Not yet'
 const limit=8
 const err=(value:unknown)=>String((value as {message?:string})?.message??'Unknown error')
 export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,onRefresh,onOpen}:{location:string;rows:AgentInquiry[];loadedAt:string;disabled:boolean;onBusy:(active:boolean)=>void;onRefresh:()=>void;onOpen:(row:AgentInquiry)=>void}){
  const [auto,setAuto]=useState(false),[busy,setBusy]=useState(false),[results,setResults]=useState<Result[]>([]),[status,setStatus]=useState(''),[reviewedAt,setReviewedAt]=useState('')
+ const [background,setBackground]=useState<Background|null>(null),[backgroundError,setBackgroundError]=useState(''),[backgroundBusy,setBackgroundBusy]=useState(false)
+ const backgroundLocation=useRef(location);backgroundLocation.current=location
+ const backgroundRevision=useRef(0)
  const lock=useRef(false),paused=useRef(true),alive=useRef(true),seen=useRef(new Set<string>()),nextRunAt=useRef(0)
  useEffect(()=>{alive.current=true;return()=>{alive.current=false;paused.current=true}},[])
  useEffect(()=>{setAuto(false);paused.current=true;seen.current.clear();nextRunAt.current=0;setResults([]);setReviewedAt('')},[location])
+ async function loadBackground(enabled:boolean|null=null){
+  if(!location)return
+  const revision=++backgroundRevision.current
+  try{
+   const response=await supabase.rpc('reservation_agent_background_settings',{p_location:location,p_enabled:enabled}).abortSignal(AbortSignal.timeout(12000))
+   if(response.error)throw response.error
+   if(!alive.current||backgroundLocation.current!==location||backgroundRevision.current!==revision)return
+   const value=response.data as Background
+   if(!value||typeof value.enabled!=='boolean')throw Error('Background status unavailable.')
+   setBackground(value);setBackgroundError('')
+   if(value.enabled){paused.current=true;setAuto(false)}
+  }catch(e){if(alive.current&&backgroundLocation.current===location&&backgroundRevision.current===revision){setBackground(null);setBackgroundError(err(e));paused.current=true;setAuto(false)}}
+ }
+ useEffect(()=>{setBackground(null);setBackgroundError('');void loadBackground();const timer=window.setInterval(()=>{if(document.visibilityState==='visible')void loadBackground()},30000);return()=>{window.clearInterval(timer);backgroundRevision.current++}},[location])
+ async function changeBackground(enabled:boolean){
+  if(backgroundBusy||busy||disabled||!background)return
+  if(enabled&&!window.confirm('Enable 24/7 automatic booking for NEW inquiries from now on? Available requests will be saved as pending reservations. Staff must send confirmation/card links and review exceptions. Existing inbox requests will not be processed automatically.'))return
+  paused.current=true;setAuto(false);setBackgroundBusy(true)
+  try{await loadBackground(enabled);onRefresh()}finally{if(alive.current)setBackgroundBusy(false)}
+ }
  const fresh=()=>!!loadedAt&&Date.now()-Date.parse(loadedAt)<90000
  const eligible=rows.filter(r=>['new','ready_for_review'].includes(String(r.status).trim().toLowerCase().replace(/[ -]+/g,'_')))
  const queue=eligible.slice().sort((a,b)=>Date.parse(a.received)-Date.parse(b.received))
@@ -23,7 +48,7 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
   }
  }
  async function run(book:boolean){
-  if(lock.current||disabled||!location||!fresh()||book&&Date.now()<nextRunAt.current)return
+  if(lock.current||disabled||!location||!fresh()||book&&(!background||background.enabled||Date.now()<nextRunAt.current))return
   if(book)nextRunAt.current=Date.now()+45000;lock.current=true;setBusy(true);onBusy(true);setStatus(book?'Checking and booking eligible requests…':'Reviewing inquiries without booking…')
   let changed=false,processed=0
   try{
@@ -94,10 +119,16 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
  }
  const runRef=useRef(run);runRef.current=run
  useEffect(()=>{if(auto&&!busy&&!disabled&&fresh()&&document.visibilityState==='visible')void runRef.current(true)},[auto,loadedAt,disabled])
- function start(){if(disabled||busy||!fresh())return;if(!window.confirm('Start automatically saving eligible reservations from this inbox? The agent will check each first-choice arrival, leave exceptions for staff, and send confirmation texts only with verified guest permission. It pauses when this page is hidden and stops when you leave it.'))return;paused.current=false;setAuto(true);setStatus('Automatic booking is active while this inbox stays open.')}
+ function start(){if(disabled||busy||!fresh()||!background||background.enabled||backgroundBusy)return;if(!window.confirm('Start automatically saving eligible reservations from this inbox? The agent will check each first-choice arrival, leave exceptions for staff, and send confirmation texts only with verified guest permission. It pauses when this page is hidden and stops when you leave it.'))return;paused.current=false;setAuto(true);setStatus('Automatic booking is active while this inbox stays open.')}
  function stop(){paused.current=true;setAuto(false);setStatus('Paused. An in-flight save or send may still finish; check its result.')}
- return <section className="card" aria-label="Reservation agent"><h3>Reservation agent</h3><p>{auto?'Automatic booking is active · Keep this inbox open and visible.':'Paused · Review first or start automatic booking.'} {queue.length} new or ready inquiries loaded.</p>
- <div className="reservation-hub-controls"><button type="button" disabled={disabled||busy||auto||!fresh()} onClick={()=>void run(false)}>Review inquiries</button>{auto?<button type="button" onClick={stop}>Pause agent</button>:<button type="button" disabled={disabled||busy||!fresh()} onClick={start}>Start auto-booking</button>}<button type="button" disabled={busy||disabled} onClick={()=>{seen.current.clear();nextRunAt.current=0;onRefresh()}}>Refresh & re-review</button></div>
+ return <section className="card" aria-label="Reservation agent"><h3>Reservation agent</h3>
+ <div className="reservation-hub-card"><strong>24/7 background agent · {background?(background.enabled?'Enabled':'Paused'):'Checking status'}</strong>
+ <p>Runs every minute without an open inbox. Books new straightforward requests only; staff send confirmation/card links and handle exceptions.</p>
+ {background&&<><p>Scheduler: {background.scheduler?.last_ping_at&&Date.now()-Date.parse(background.scheduler.last_ping_at)<180000?'Online':'Not verified'} · Guest inquiry feed: {background.scheduler?.feed_ok===true?'Connected':background.scheduler?.feed_ok===false?'Unavailable':'Not verified'}</p><p>Last check: {clock(background.last_run_at)} · {background.last_reviewed} reviewed · {background.last_booked} booked{background.running?' · Processing…':''}</p>{background.last_error&&<p role="alert">{background.last_error}</p>}</>}
+ {backgroundError&&<p role="alert">Background status unavailable: {backgroundError}</p>}
+ <div className="reservation-hub-controls"><button type="button" disabled={disabled||busy||backgroundBusy||!background||(!background.enabled&&(!background.scheduler?.feed_ok||!background.scheduler.last_ping_at||Date.now()-Date.parse(background.scheduler.last_ping_at)>180000))} onClick={()=>void changeBackground(!background?.enabled)}>{background?.enabled?'Pause 24/7 agent':'Enable 24/7 agent'}</button><button type="button" disabled={backgroundBusy} onClick={()=>void loadBackground()}>Refresh status</button></div>
+ </div><p>{background?.enabled?'Background agent active · Manual review is available.':auto?'Automatic booking is active · Keep this inbox open and visible.':'Inbox booking paused · Review first or start automatic booking.'} {queue.length} new or ready inquiries loaded.</p>
+ <div className="reservation-hub-controls"><button type="button" disabled={disabled||busy||auto||!fresh()} onClick={()=>void run(false)}>Review inquiries</button>{auto?<button type="button" onClick={stop}>Pause agent</button>:<button type="button" disabled={disabled||busy||!fresh()||!background||background.enabled||backgroundBusy} onClick={start}>Start auto-booking</button>}<button type="button" disabled={busy||disabled} onClick={()=>{seen.current.clear();nextRunAt.current=0;onRefresh()}}>Refresh & re-review</button></div>
  <p>Never overbooks, changes existing table assignments, chooses unrequested alternatives or confirms on behalf of a guest. Host inquiries and texts without verified permission need staff follow-up. Up to {limit} per fresh inbox pass.</p>
  {status&&<p role="status">{status}</p>}{busy&&<p role="status">Checking live availability…</p>}
  {reviewedAt&&<p>Last pass: {new Date(reviewedAt).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour12:true})} CT</p>}
