@@ -59,5 +59,58 @@ await assert.rejects(()=>book('three'),/paused or lease expired/)
 await db.exec('reset role')
 assert.equal((await db.query('select count(*)::int n from public.reservations')).rows[0].n,1)
 assert.equal((await db.query('select performed_by from reservation_agent_private.activity')).rows[0].performed_by,'background_agent')
+// Exercise the real background SMS migration with synthetic reservation, policy and consent fixtures.
+const inquiry='70000000-0000-4000-8000-000000000001'
+await db.exec(`create schema reservation_consent_private;
+alter table reservation_agent_private.activity add column send_claimed_at timestamptz;
+create table reservation_consent_private.links(id uuid default gen_random_uuid() primary key,token_hash text,reservation_id uuid,snapshot text,created_by uuid,expires_at timestamptz,consent_version text,revoked_at timestamptz,sent_at timestamptz,sent_by uuid);
+create table reservation_consent_private.link_house_policy(link_id uuid,policy_id uuid);
+create table reservation_consent_private.house_policy_current(location_id uuid,policy_id uuid);
+insert into reservation_consent_private.house_policy_current values('${loc}',gen_random_uuid());
+create table reservation_consent_private.link_sms(id uuid default gen_random_uuid() primary key,link_id uuid unique,reservation_id uuid,location_id uuid,destination text,requested_by uuid,method text,note text,disclosure_version text,disclosure text,body_hash text,created_at timestamptz default now(),status text default 'sending',provider_id text,error_code text);
+create table reservation_consent_private.sms_blocks(location_id uuid,destination text);
+create table reservation_consent_private.square_live_locations(location_id uuid,enabled bool);
+insert into reservation_consent_private.square_live_locations values('${loc}',true);
+create table reservation_consent_private.square_live_cards(reservation_id uuid,authorized_date date,authorized_time time,authorized_guests int);
+create function public.reservation_policy_contact() returns jsonb language sql as $$select '{"ready":true}'::jsonb$$;
+create function public.reservation_consent_snapshot(uuid) returns text language sql as $$select 'fixture'::text$$;
+create function reservation_consent_private.sms_phone(text) returns text language sql as $$select '+1'||right(regexp_replace($1,'[^0-9]','','g'),10)$$;
+create function public.reservation_link_sms_finish(p_attempt uuid,p_status text,p_provider_id text,p_error_code text) returns void language sql as $$update reservation_consent_private.link_sms set status=p_status,provider_id=p_provider_id,error_code=p_error_code where id=p_attempt$$;
+update public.reservations set party_size=5,external_reservation_id='inquiry:Guest form:${inquiry}' where id='${result.reservation_id}';
+update reservation_agent_private.activity set inquiry_id='${inquiry}',updated_at=clock_timestamp() where reservation_id='${result.reservation_id}';
+update inquiry_booking_private.links set inquiry_id='${inquiry}',source_snapshot=jsonb_set(source_snapshot,'{party_size}','5') where reservation_id='${result.reservation_id}';`)
+await db.exec(readFileSync('supabase/migrations/20261224110000_reservation_agent_background_sms.sql','utf8'))
+await role('authenticated',mgr)
+await assert.rejects(()=>db.query('select public.reservation_agent_background_sms_health()'),/permission denied/)
+await db.query('select public.reservation_agent_background_settings($1,true)',[loc])
+await role('service_role')
+c=(await db.query('select public.reservation_agent_background_claim() c')).rows[0].c
+const consent={optedIn:true,version:'2026-11-20-inquiry-text-v1',phone:'5045550101',recordedAt:new Date().toISOString(),disclosure:'I agree to receive texts from JusTini’s New Orleans about this reservation request, including a confirmation link if a reservation is available. Message and data rates may apply. Reply STOP to opt out or HELP for help. This is optional.'}
+const prepare=(choice=consent,phone='5045550101')=>db.query('select public.reservation_agent_background_sms_prepare($1,$2,$3,$4,$5::jsonb,$6) p',[loc,c.lease,inquiry,result.reservation_id,JSON.stringify(choice),phone])
+await assert.rejects(()=>prepare(),/not verified/)
+await db.query('select public.reservation_agent_background_sms_health($1::jsonb)',[JSON.stringify({credentials:true,account:true,auth:true,service:true,provider:true,sender:true,legacyEnabled:true})])
+await assert.rejects(()=>prepare({...consent,optedIn:false}),/consent/)
+await assert.rejects(()=>prepare(consent,'5045550102'),/phone does not match/)
+await db.exec('reset role')
+await db.query('insert into reservation_consent_private.sms_blocks values($1,$2)',[loc,'+15045550101'])
+await role('service_role')
+await assert.rejects(()=>prepare(),/opt-out/)
+await db.exec('reset role')
+await db.exec('delete from reservation_consent_private.sms_blocks')
+await role('service_role')
+const message=(await prepare()).rows[0].p
+assert.match(message.body,/booking isn’t complete until you add a card/)
+assert.match(message.body,/reservation-confirmation#token=[a-f0-9]{64}/)
+await assert.rejects(()=>prepare(),/unclaimed/)
+assert.equal((await db.query('select public.reservation_agent_background_sms_validate($1,$2,$3) v',[loc,c.lease,message.attempt_id])).rows[0].v,true)
+await role('authenticated',mgr)
+await db.query('select public.reservation_agent_background_settings($1,false)',[loc])
+await role('service_role')
+await assert.rejects(()=>db.query('select public.reservation_agent_background_sms_validate($1,$2,$3)',[loc,c.lease,message.attempt_id]),/paused/)
+await db.query('select public.reservation_agent_background_sms_finish($1,$2,$3,$4,null)',[loc,message.attempt_id,'accepted','SM'+'a'.repeat(32)])
+await db.exec('reset role')
+assert.equal((await db.query('select outcome from reservation_agent_private.activity')).rows[0].outcome,'Booked · link sent')
+assert.equal((await db.query('select count(*)::int n from reservation_consent_private.link_sms')).rows[0].n,1)
+assert.equal((await db.query('select count(*)::int n from reservation_consent_private.links where sent_at is not null')).rows[0].n,1)
 await db.close()
-console.log('Background manager controls, service-only claims, lease, capacity, duplicate and pause checks passed.')
+console.log('Background booking and SMS checks passed (synthetic data; no provider calls).')
