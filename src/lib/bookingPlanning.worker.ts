@@ -1,3 +1,4 @@
+import {reviewReservationAgent} from './reservationAgent'
 import {arrivalChoices} from './arrivalChoices'
 import {availableInquiryArrivalOffers} from './inquiryArrivalOptions'
 import {planReservationBooking,replanReservations,reservationNeedsCapacityOverride,reservationConflicts} from './reservationPlanning'
@@ -5,6 +6,7 @@ import type {CapacityBooking,CapacityData} from './reservationCapacity'
 import type {SeatingPreference} from './reservationSeating'
 
 export const bookingPlanningOperations={
+ agentReview:reviewReservationAgent,
  choices:arrivalChoices,
  offers:availableInquiryArrivalOffers,
  savePlan(data:CapacityData,candidate:CapacityBooking,time:string,preferRoom:boolean){
@@ -37,3 +39,4 @@ self.onmessage=({data}:MessageEvent<Message>)=>{
   self.postMessage({result:run(...args)})
  }catch(error){self.postMessage({error:(error as Error).message||'Availability could not be checked.'})}
 }
+

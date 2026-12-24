@@ -1,0 +1,106 @@
+import {useEffect,useRef,useState} from 'react'
+import {supabase} from '../lib/supabase'
+import {bookingPlanning} from '../lib/bookingPlanningWorker'
+import {agentKey,agentPreflight,type AgentInquiry,type AgentReview} from '../lib/reservationAgent'
+import type {CapacityData} from '../lib/reservationCapacity'
+import {notifyReservationsChanged} from '../lib/reservationSync'
+
+type Result={row:AgentInquiry;label:string;reason:string;reservationId?:string}
+const limit=8
+const err=(value:unknown)=>String((value as {message?:string})?.message??'Unknown error')
+export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,onRefresh,onOpen}:{location:string;rows:AgentInquiry[];loadedAt:string;disabled:boolean;onBusy:(active:boolean)=>void;onRefresh:()=>void;onOpen:(row:AgentInquiry)=>void}){
+ const [auto,setAuto]=useState(false),[busy,setBusy]=useState(false),[results,setResults]=useState<Result[]>([]),[status,setStatus]=useState(''),[reviewedAt,setReviewedAt]=useState('')
+ const lock=useRef(false),paused=useRef(true),alive=useRef(true),seen=useRef(new Set<string>()),nextRunAt=useRef(0)
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;paused.current=true}},[])
+ useEffect(()=>{setAuto(false);paused.current=true;seen.current.clear();nextRunAt.current=0;setResults([]);setReviewedAt('')},[location])
+ const fresh=()=>!!loadedAt&&Date.now()-Date.parse(loadedAt)<90000
+ const eligible=rows.filter(r=>['new','ready_for_review'].includes(String(r.status).trim().toLowerCase().replace(/[ -]+/g,'_')))
+ const queue=eligible.slice().sort((a,b)=>Date.parse(a.received)-Date.parse(b.received))
+ async function record(result:Result,persist=false){if(alive.current)setResults(prev=>[result,...prev.filter(x=>agentKey(x.row)!==agentKey(result.row))].slice(0,60))
+  if(persist&&['Needs staff','Booked · pending confirmation','Booked · needs staff','Booked · needs link','Booked · link sent'].includes(result.label)){
+   try{const rpc=await supabase.rpc('reservation_agent_record',{p_location:location,p_source:result.row.source,p_inquiry:result.row.id,p_outcome:result.label,p_reason:result.reason.slice(0,500),p_reservation:result.reservationId??null}).abortSignal(AbortSignal.timeout(10000))
+   if(rpc.error)throw rpc.error}catch{if(alive.current)setStatus('Agent activity could not be saved; check the displayed results.')}
+  }
+ }
+ async function run(book:boolean){
+  if(lock.current||disabled||!location||!fresh()||book&&Date.now()<nextRunAt.current)return
+  if(book)nextRunAt.current=Date.now()+45000;lock.current=true;setBusy(true);onBusy(true);setStatus(book?'Checking and booking eligible requests…':'Reviewing inquiries without booking…')
+  let changed=false,processed=0
+  try{
+   for(const row of queue){
+    if(!alive.current||book&&(paused.current||document.visibilityState!=='visible')||processed>=limit)break
+    const key=agentKey(row),revision=JSON.stringify([key,row.received,row.status,row.date,row.guests,row.details,row.notes,row.phone,row.email,row.name])
+    if(book&&seen.current.has(revision))continue
+    processed++
+    let result:AgentReview
+    try{
+     const base=agentPreflight(row)
+     if('kind' in base){await record({row,label:base.kind==='skip'?'Skipped':'Needs staff',reason:base.reason},book);if(book)seen.current.add(revision);continue}
+     const cap=await supabase.rpc('reservation_capacity_load',{p_location_id:location,p_day:base.fields.date}).abortSignal(AbortSignal.timeout(15000))
+     if(cap.error)throw cap.error
+     result=await bookingPlanning('agentReview',[cap.data as CapacityData,row])
+     if(result.kind!=='ready'){await record({row,label:'Needs staff',reason:result.reason},book);if(book)seen.current.add(revision);continue}
+     if(!book){await record({row,label:'Ready to book',reason:result.area+' · '+result.reason},book);continue}
+     if(paused.current||!alive.current)break
+     // Record before mutation so timeout/unknown is never retried from the same snapshot.
+     seen.current.add(revision)
+     const {fields}=result
+     const [linked,archived,existing]=await Promise.all([
+      supabase.rpc('inquiry_reservation_links',{p_location_id:location}).abortSignal(AbortSignal.timeout(10000)),
+      supabase.rpc('inquiry_archive_list',{p_location_id:location}).abortSignal(AbortSignal.timeout(10000)),
+      supabase.from('reservations').select('id,phone,email,guest_name,status').eq('location_id',location).eq('reservation_date',fields.date).abortSignal(AbortSignal.timeout(10000)),
+     ])
+     if(linked.error||archived.error||existing.error)throw Error('Could not verify duplicate and archive checks.')
+     if((linked.data??[]).some((r:{source:string;inquiry_id:string})=>r.source===row.source&&r.inquiry_id===row.id)||(archived.data??[]).some((r:{source:string;inquiry_id:string})=>r.source===row.source&&r.inquiry_id===row.id)){await record({row,label:'Skipped',reason:'Inquiry already linked or archived.'},book);continue}
+     const digits=(v:string|null)=>String(v??'').replace(/\D/g,'').slice(-10)
+     if((existing.data??[]).some(r=>digits(r.phone)===digits(fields.phone)||fields.email&&r.email?.trim().toLowerCase()===fields.email.toLowerCase())){await record({row,label:'Needs staff',reason:'A reservation with this contact already exists on the requested day.'},book);continue}
+     if(row.source==='Host'){
+      const latest=await supabase.rpc('inquiry_combined_host_load',{p_location_id:location}).abortSignal(AbortSignal.timeout(10000))
+      if(latest.error)throw latest.error
+      const h=(latest.data??[]).find((r:{id:string})=>r.id===row.id)
+      if(!h||h.status!==row.status||h.guest_name!==row.name||h.phone!==row.phone||String(h.email??'')!==row.email||h.preferred_date!==row.date||Number(h.party_size)!==row.guests||String(h.preferred_time??'')!==String(row.details['First time']??'')||String(h.guest_notes??'')!==String(row.details['Guest notes']??'')||String(h.internal_notes??'')!==String(row.notes??'')){await record({row,label:'Needs staff',reason:'Host inquiry changed during review; refresh it.'},book);continue}
+     }
+     if(row.source==='Guest form'){
+      const session=await supabase.auth.getSession()
+      const jwt=session.data.session?.access_token
+      if(!jwt)throw Error('Sign in again before booking.')
+      const {inquiryStudio}=await import('../lib/inquiryConnection')
+      const latest=await fetch(inquiryStudio+'/api/main-app?location='+encodeURIComponent(location),{cache:'no-store',headers:{Authorization:'Bearer '+jwt,apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY},signal:AbortSignal.timeout(15000)})
+      if(!latest.ok)throw Error('Guest inbox changed or is unavailable.')
+      const body=await latest.json(),g=Array.isArray(body.inquiries)?body.inquiries.find((v:{id:string})=>v.id===row.id):null
+      const {inquiryDetails}=await import('../lib/inquiryReservationFields')
+      const current=g?{...inquiryDetails(g.details),category:g.category,Package:g.package_name,'Guest follow-up':g.response,'Email delivery':g.mail_status}:null
+      if(!g||g.status!==row.status||g.name!==row.name||g.phone!==row.phone||String(g.email??'')!==String(row.email??'')||g.event_date!==row.date||Number(g.guests)!==row.guests||String(g.notes??'')!==String(row.notes??'')||JSON.stringify(current)!==JSON.stringify(row.details)){await record({row,label:'Needs staff',reason:'Guest inquiry changed during review; refresh it.'},book);continue}
+     }
+     if(paused.current||!alive.current||!fresh()||document.visibilityState!=='visible')break
+     const r=await supabase.rpc('reservation_agent_book',{p_location:location,p_request:crypto.randomUUID(),p_values:{guest_name:fields.name,phone:fields.phone,email:fields.email||null,reservation_date:fields.date,reservation_time:fields.time,party_size:Number(fields.size),room_id:result.roomId,notes:result.notes},p_fingerprint:result.fingerprint,p_tables:result.tableIds,p_duration:result.duration,p_source:row.source,p_inquiry:row.id}).abortSignal(AbortSignal.timeout(20000))
+     if(r.error)throw r.error
+     const id=r.data?.reservation_id
+     if(!id)throw Error('Booking result not verified. Refresh before acting.')
+     changed=true;notifyReservationsChanged()
+     if(r.data.already_linked||r.data.matched_existing){await record({row,label:'Needs staff',reason:'Existing linked booking found; no new message sent.',reservationId:id},book);continue}
+     await record({row,label:'Booked · pending confirmation',reason:result.area+' · Guest has not confirmed.',reservationId:id},book)
+     if(!alive.current||paused.current){await record({row,label:'Booked · needs link',reason:'Agent paused before sending; staff must review confirmation.',reservationId:id},book);break}
+     if(row.source!=='Guest form'){await record({row,label:'Booked · needs staff',reason:'No verified written guest-form text consent; staff must arrange confirmation.',reservationId:id},book);continue}
+     try{
+      const send=await supabase.functions.invoke('reservation-agent-send',{body:{location_id:location,inquiry_id:row.id,reservation_id:id}})
+      if(send.error||send.data?.status!=='accepted')throw Error(send.data?.reason??'Confirmation send not verified; review messaging history before retrying.')
+      await record({row,label:'Booked · link sent',reason:'Provider accepted the confirmation text. Guest response and required card are still pending.',reservationId:id},book)
+     }catch(e){await record({row,label:'Booked · needs staff',reason:err(e),reservationId:id},book)}
+    }catch(e){await record({row,label:'Needs staff',reason:book?'Booking not verified. Refresh before retrying: '+err(e):err(e)},book);if(book)seen.current.add(revision)}
+   }
+   if(alive.current){setReviewedAt(new Date().toISOString());setStatus(processed?('Processed '+processed+' inquiry'+(processed===1?'':'ies')+'.'):'No new eligible inquiries in this snapshot.')}
+  }finally{lock.current=false;onBusy(false);if(alive.current){setBusy(false);if(changed||book&&processed>0)onRefresh()}}
+ }
+ const runRef=useRef(run);runRef.current=run
+ useEffect(()=>{if(auto&&!busy&&!disabled&&fresh()&&document.visibilityState==='visible')void runRef.current(true)},[auto,loadedAt,disabled])
+ function start(){if(disabled||busy||!fresh())return;if(!window.confirm('Start automatically saving eligible reservations from this inbox? The agent will check each first-choice arrival, leave exceptions for staff, and send confirmation texts only with verified guest permission. It pauses when this page is hidden and stops when you leave it.'))return;paused.current=false;setAuto(true);setStatus('Automatic booking is active while this inbox stays open.')}
+ function stop(){paused.current=true;setAuto(false);setStatus('Paused. An in-flight save or send may still finish; check its result.')}
+ return <section className="card" aria-label="Reservation agent"><h3>Reservation agent</h3><p>{auto?'Automatic booking is active · Keep this inbox open and visible.':'Paused · Review first or start automatic booking.'} {queue.length} new or ready inquiries loaded.</p>
+ <div className="reservation-hub-controls"><button type="button" disabled={disabled||busy||auto||!fresh()} onClick={()=>void run(false)}>Review inquiries</button>{auto?<button type="button" onClick={stop}>Pause agent</button>:<button type="button" disabled={disabled||busy||!fresh()} onClick={start}>Start auto-booking</button>}<button type="button" disabled={busy||disabled} onClick={()=>{seen.current.clear();nextRunAt.current=0;onRefresh()}}>Refresh & re-review</button></div>
+ <p>Never overbooks, changes existing table assignments, chooses unrequested alternatives or confirms on behalf of a guest. Host inquiries and texts without verified permission need staff follow-up. Up to {limit} per fresh inbox pass.</p>
+ {status&&<p role="status">{status}</p>}{busy&&<p role="status">Checking live availability…</p>}
+ {reviewedAt&&<p>Last pass: {new Date(reviewedAt).toLocaleTimeString('en-US',{timeZone:'America/Chicago',hour12:true})} CT</p>}
+ {results.length>0&&<details open><summary>Agent activity · {results.length} reviewed</summary>{results.map(item=><article className="reservation-hub-card" key={agentKey(item.row)}><strong>{item.row.name} · {item.row.guests} guests · {item.row.date||'No date'}</strong><p><strong>{item.label}</strong> · {item.reason}</p>{item.reservationId?<a href={'/reservations?date='+encodeURIComponent(item.row.date)}>Open reservations</a>:<button type="button" disabled={disabled||busy} onClick={()=>onOpen(item.row)}>Review inquiry</button>}</article>)}</details>}
+ </section>
+}
