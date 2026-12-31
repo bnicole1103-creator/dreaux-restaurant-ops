@@ -23,6 +23,7 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  useEffect(()=>{setLink('');setReminder(false);setCancellationDraft(false);setDialog(initiallyOpen);setActionError('')},[location,reservationId,initiallyOpen])
  const active=!['cancelled','canceled','removed','expired','no_show','completed','departed','seated'].includes((status??'').toLowerCase())
  const needsCard=active&&audit?.confirmation_open!==false&&audit?.square_card_required===true&&audit.square_card_saved!==true&&guestConfirmationLabel(audit)!=='Confirmed'
+ const canDraftCancellation=cancelled||(active&&audit?.square_card_required===true&&audit.square_card_saved!==true)
  function openDialog(){
   setActionError('');setReminder(false)
   if(onOpen)onOpen()
@@ -43,7 +44,7 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  const confirmationLabel=error?'Unavailable':loaded?(active||guestConfirmationLabel(audit)==='Confirmed'?confirmationWorkflowLabel(audit):'Not confirmed'):'Loading…'
  const cancellationMessage='Hi, this is JusTini’s New Orleans. Your reservation was canceled because we did not receive the required card on file. If you’d like to rebook, please submit a new inquiry. We’ll move forward based on availability at that time. Thank you for understanding!'
  const confirmationControls=<>
-  {cancelled&&<button type="button" onClick={()=>setCancellationDraft(true)}>Draft missing-card cancellation message</button>}
+  {canDraftCancellation&&!initiallyOpen&&<button type="button" onClick={()=>setCancellationDraft(true)}>Draft missing-card cancellation message</button>}
   {error&&<span role="alert">{error} <button type="button" onClick={()=>setRevision(v=>v+1)}>Retry confirmation status</button></span>}
   {active&&!initiallyOpen&&audit?.confirmation_open!==false&&<span className="reservation-confirmation-buttons"><button type="button" disabled={busy} onClick={openDialog}>{audit?.link_sent_at?'Resend confirmation link':'Send confirmation link'}</button><button type="button" disabled={busy} onClick={openDialog}>Open Messages</button></span>}
   {needsCard&&!initiallyOpen&&<button type="button" disabled={busy} onClick={openReminder}>Send add-card reminder</button>}
@@ -55,8 +56,8 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  return <Container ref={node=>{host.current=node}} className={compact?'reservation-confirmation-actions floor-compact-confirmation':'reservation-confirmation-actions'}>
   {compact ? <details><summary aria-label={'Guest confirmation: '+confirmationLabel}>{confirmationLabel==='Needs confirmation link sent'?'Link needed':confirmationLabel}</summary>{confirmationControls}</details>
     : <><strong role="status" className={loaded&&guestConfirmationLabel(audit)==='Confirmed'?'guest-confirmed':'guest-unconfirmed'}>Guest confirmation: {confirmationLabel}</strong>{confirmationControls}</>}
-  {cancelled&&cancellationDraft&&<TaskDialog title="Missing-card cancellation message" onClose={()=>setCancellationDraft(false)}>
-   <p>Use this draft only if the reservation was canceled because the required card wasn’t added.</p>
+  {canDraftCancellation&&cancellationDraft&&<TaskDialog title="Missing-card cancellation message" onClose={()=>setCancellationDraft(false)}>
+   <p>{cancelled?'Use this draft only if the reservation was canceled because the required card wasn’t added.':'You can prepare this draft now. Cancel the reservation before sending it to the guest.'}</p>
    <label>Guest message<textarea readOnly rows={5} value={cancellationMessage} onFocus={event=>event.currentTarget.select()}/></label>
    <ReservationMessagesButton location={location} reservationId={reservationId} message={cancellationMessage}/>
   </TaskDialog>}
