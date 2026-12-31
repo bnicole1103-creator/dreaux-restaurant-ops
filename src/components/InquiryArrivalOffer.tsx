@@ -13,6 +13,7 @@ import { supabase } from '../lib/supabase'
 
 type Selection = { day: string; arrival: string }
 type Arrivals = ReturnType<typeof availableInquiryArrivalOffers>
+const centralDate = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit'})
 
 export function InquiryArrivalOffer({ location, inquiry, onUse }: {
   location: string
@@ -20,8 +21,8 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
   onUse?: (day: string, time: string) => void
 }) {
   const [selection, setSelection] = useState<Selection | null>(null)
-  const [offer, setOffer] = useState<{ link: string; arrivals: Arrivals } | null>(null)
-  const [availability, setAvailability] = useState<{ arrivals: Arrivals; fingerprint: string | null } | null>(null)
+  const [offer, setOffer] = useState<{ link: string; arrivals: Arrivals; explanation: string } | null>(null)
+  const [availability, setAvailability] = useState<{ arrivals: Arrivals; fingerprint: string | null; closing: Date | null } | null>(null)
   const [chosenMinutes, setChosenMinutes] = useState<number[]>([])
   const [manualTime, setManualTime] = useState('')
   const [busy, setBusy] = useState<'checking' | 'generating' | null>(null)
@@ -61,7 +62,10 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
       }).abortSignal(AbortSignal.timeout(15000))
       if (capacity.error) throw capacity.error
       const arrivals = capacity.data?.configured ? await bookingPlanning('offers',[capacity.data,inquiry]) : []
-      setAvailability({ arrivals, fingerprint: capacity.data?.fingerprint ?? null })
+      const schedule = capacity.data
+      const closing = schedule?.configured && schedule.config && !schedule.config.closed && Number.isFinite(schedule.close)
+        ? new Date(schedule.close * 60000) : null
+      setAvailability({ arrivals, fingerprint: schedule?.fingerprint ?? null, closing })
       setChosenMinutes(current => current.filter(minute => arrivals.some(option => option.minute === minute)))
     } catch (caught) {
       setAvailability(null)
@@ -110,7 +114,13 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
       }).abortSignal(AbortSignal.timeout(15000))
       if (result.error) throw result.error
       setSelection(null)
-      setOffer({ link: confirmationOrigin + '/reservation-arrival-options#token=' + result.data, arrivals })
+      const closing = availability.closing
+      const closeTime = closing && arrivalClockValue(closing)
+      const explanation = closing && closeTime && /^\d{2}:\d{2}$/.test(time)
+        && centralDate.format(closing) === inquiry.date && time >= closeTime
+        ? 'The time requested is unavailable as the restaurant closes at ' + time12(closeTime) + ' on ' + inquiry.date + '. '
+        : ''
+      setOffer({ link: confirmationOrigin + '/reservation-arrival-options#token=' + result.data, arrivals, explanation })
       setAvailability(null)
     } catch (caught) {
       setError((caught as Error).message || 'Could not generate the guest link.')
@@ -131,7 +141,7 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
   const offeredTimes = offer?.arrivals.map(arrivalLabel).join(', ')
   const noAlternateTimes = offer?.arrivals.length === 0
   const message = offer && 'JusTini’s New Orleans: Thanks for your reservation inquiry. ' +
-    (offeredTimes ? 'Available on ' + inquiry.date + ': ' + offeredTimes + ' Central. ' : '') +
+    (offer.explanation || (offeredTimes ? 'Available on ' + inquiry.date + ': ' + offeredTimes + ' Central. ' : '')) +
     'Use this link to ' + (offeredTimes ? 'choose a time, ' : '') +
     'pick another date or join the waitlist: ' + offer.link
   const sms = message && messageComposerUrl(inquiry.phone, message, /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent))
