@@ -1,5 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2.112.2'
-import {agentPreflight,reviewReservationAgent} from './policy.js'
+import {agentPreflight,reviewReservationAgent,readAvailability} from './policy.js'
 import {checkMessaging} from './sms-health.ts'
 const feed='https://justinis-inquiry-studio.h8w8547sfq.chatgpt.site/api/reservation-agent-feed'
 const env=(name:string)=>Deno.env.get(name)||''
@@ -76,7 +76,8 @@ Deno.serve(async req=>{
    if(pre.kind==='skip')return
    const staff=async(message:string)=>rpc('reservation_agent_background_exception',{...scope,p_source:row.source,p_inquiry:row.id,p_reason:message})
    if(pre.kind==='staff'){await staff(pre.reason);return}
-   const capacity=await rpc('reservation_agent_background_capacity',{...scope,p_day:pre.fields.date})
+   if(Date.now()>deadline-15000)throw Error('Not enough time to verify capacity safely; retry next pass.')
+   const capacity=await readAvailability((signal:AbortSignal)=>admin.rpc('reservation_agent_background_capacity',{...scope,p_day:pre.fields.date}).abortSignal(signal),undefined,5000,350)
    const result=reviewReservationAgent(capacity,row)
    if(result.kind!=='ready'){if(result.kind!=='skip')await staff(result.reason);return}
    // Re-read the external status/values immediately before saving. No manager credentials are used.
@@ -108,3 +109,4 @@ Deno.serve(async req=>{
  }catch{error='Background pass incomplete. Check the inquiry connection and retry on the next minute.';return Response.json({status:'retry',reviewed,booked},{status:503})}
  finally{if(claim)try{await rpc('reservation_agent_background_finish',{p_location:claim.location,p_lease:claim.lease,p_reviewed:reviewed,p_booked:booked,p_error:error})}catch{/* lease expires; no unlimited retries */}}
 })
+

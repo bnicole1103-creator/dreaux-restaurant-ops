@@ -2,7 +2,9 @@ import {CalendarReservationActions} from './CalendarReservationActions'
 import {ReservationLinkContact} from './ReservationLinkContact'
 import {TaskDialog} from './TaskDialog'
 import {useAppAccess} from './AppAccess'
-import {ReservationDateBlocks} from './ReservationBlockNotice'
+import {ReservationBlockNotice} from './ReservationBlockNotice'
+import {readAvailability} from '../lib/availabilityRead'
+import {requireCapacitySnapshot} from '../lib/availabilitySnapshot'
 import { useEffect, useMemo, useState } from 'react'
 import { capacityClock, type CapacityData } from '../lib/reservationCapacity'
 import { inquiryReservationFields } from '../lib/inquiryReservationFields'
@@ -20,6 +22,7 @@ export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityDa
  }|null>(null)
  useEffect(()=>{
   if(!inquiry)return
+  let active=true
   let worker:Worker
   try{
    worker=new Worker(new URL('../lib/inquiryAvailability.worker.ts',import.meta.url),{type:'module'})
@@ -30,13 +33,13 @@ export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityDa
   const finish=(outcome:{availability?:ReturnType<typeof inquiryAvailability>;error?:boolean})=>{
    clearTimeout(timeout)
    worker.terminate()
-   setResult({data,inquiry,...outcome})
+   if(active)setResult({data,inquiry,...outcome})
   }
   const timeout=window.setTimeout(()=>finish({error:true}),10000)
   worker.onmessage=event=>finish(event.data)
   worker.onerror=()=>finish({error:true})
-  worker.postMessage({day:data,inquiry})
-  return()=>{clearTimeout(timeout);worker.terminate()}
+  try{worker.postMessage({day:data,inquiry})}catch{finish({error:true})}
+  return()=>{active=false;clearTimeout(timeout);worker.terminate()}
  },[data,inquiry])
  const current=result?.data===data&&result.inquiry===inquiry?result:null
  const availability=current?.availability
@@ -51,11 +54,12 @@ export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityDa
   }
   return [...groups]
  },[data.bookings])
- const guests=data.bookings.reduce((total,row)=>total+(Number(row.party)||0),0)
+ const countGuests=(rows:CapacityData['bookings'])=>rows.every(row=>Number.isInteger(row.party)&&row.party>0)?rows.reduce((total,row)=>total+row.party,0):null
+ const guests=countGuests(data.bookings)
  const tables=new Map(data.tables.map(table=>[table.id,table]))
  return <section className="reservation-day-overview" aria-label="Day bookings and availability">
   <h3>{serviceDate.format(new Date(data.day+'T12:00:00Z'))}</h3>
-  <p><strong>{data.bookings.length} {data.bookings.length===1?'party':'parties'} · {guests} guests</strong>{data.configured&&!data.config.closed&&<> · {capacityClock(data.open)}–{capacityClock(data.close)} Central</>}</p>
+  <p><strong>{data.bookings.length} {data.bookings.length===1?'party':'parties'} · {guests===null?'Guest count unable to verify':guests+' guests'}</strong>{data.configured&&!data.config.closed&&<> · {capacityClock(data.open)}–{capacityClock(data.close)} Central</>}</p>
   {!data.configured&&<p role="status">Service settings are needed to verify availability.</p>}
   {data.configured&&data.config.closed&&<p role="status">Closed for reservations.</p>}
   {inquiry&&!current&&<p role="status">Checking requested times…</p>}
@@ -68,7 +72,7 @@ export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityDa
   </div>}
   <h4>Bookings by arrival time</h4>
   {arrivals.length?<ol className="reservation-day-arrivals">{arrivals.map(([minute,bookings])=><li key={minute??'unset'}>
-   <div className="reservation-day-time"><strong>{minute===null?'Time pending':capacityClock(minute)}</strong><span>{bookings.reduce((total,row)=>total+(Number(row.party)||0),0)} guests</span></div>
+   <div className="reservation-day-time"><strong>{minute===null?'Time pending':capacityClock(minute)}</strong><span>{countGuests(bookings)===null?'Guest count unable to verify':countGuests(bookings)+' guests'}</span></div>
    <ul>{bookings.map(row=>{
     const assigned=row.tableIds.flatMap(id=>tables.get(id)??[])
     const room=assigned[0]?.roomName || row.room
@@ -80,36 +84,38 @@ export function ReservationDayOverview({data,inquiry,onBooking}:{data:CapacityDa
  </section>
 }
 
-export function InquiryDayOverview({location,inquiry}:{location:string;inquiry:InquiryReservationSource}){
- const date=inquiryReservationFields(inquiry).date
+export function InquiryDayOverview(props:{location:string;inquiry:InquiryReservationSource}){
+ const date=inquiryReservationFields(props.inquiry).date
+ return <InquiryDayOverviewContent key={props.location+':'+date} {...props} date={date}/>
+}
+function InquiryDayOverviewContent({location,inquiry,date}:{location:string;inquiry:InquiryReservationSource;date:string}){
  const canView=useAppAccess().can('floor','reservations')
  const [bookingId,setBookingId]=useState<string|null>(null)
- const [data,setData]=useState<CapacityData|null>(null)
- const [error,setError]=useState('')
- const [loading,setLoading]=useState(false)
  const [revision,setRevision]=useState(0)
+ const key=location+':'+date+':'+revision
+ const [loaded,setLoaded]=useState<{key:string;data?:CapacityData;error?:string}|null>(null)
+ const current=loaded?.key===key?loaded:null
+ const data=current?.data
+ const error=current?.error
+ const loading=!!location&&!!date&&!current
  useEffect(()=>{
   if(!location||!date)return
   const controller=new AbortController()
-  setLoading(true)
-  setError('')
-  void Promise.resolve(supabase.rpc('reservation_capacity_load',{p_location_id:location,p_day:date})
-   .abortSignal(AbortSignal.any([controller.signal,AbortSignal.timeout(15000)]))).then(result=>{
-    if(controller.signal.aborted)return
-    if(result.error)throw result.error
-    if(result.data?.day!==date)throw Error('Availability returned a different date.')
-    setData(result.data)
-   }).catch(caught=>{
-    if(!controller.signal.aborted)setError(String(caught.message??caught))
-   }).finally(()=>{if(!controller.signal.aborted)setLoading(false)})
+  void readAvailability(signal=>supabase.rpc('reservation_capacity_load',{p_location_id:location,p_day:date}).abortSignal(signal),controller.signal)
+   .then(value=>requireCapacitySnapshot(value,date))
+   .then(data=>{if(!controller.signal.aborted)setLoaded({key,data})})
+   .catch(()=>{if(!controller.signal.aborted)setLoaded({key,error:'Unable to verify bookings, guest counts and booking blocks. Tap Refresh availability to retry.'})})
   return()=>controller.abort()
- },[location,date,revision])
+ },[location,date,key])
  if(!date)return <p>Add a requested date to see bookings and availability.</p>
  return <section className="reservation-day-inquiry">
   <div className="reservation-day-heading"><h3>Bookings & availability</h3><button type="button" disabled={loading||!location} onClick={()=>setRevision(value=>value+1)}>{loading?'Checking…':'Refresh availability'}</button></div>
-  <ReservationDateBlocks location={location} day={date}/>
-  {error&&<p role="alert">Availability could not refresh. {data?.day===date?'Showing the last loaded day. ':''}{error}</p>}
-  {data?.day===date&&<ReservationDayOverview data={data} inquiry={inquiry} onBooking={canView?setBookingId:undefined}/>}
+  {loading&&<p role="status">Checking bookings, guest counts and booking blocks…</p>}
+  {error&&<p role="alert">{error}</p>}
+  {data&&<>
+   <ReservationBlockNotice day={date} range={{closed_days:data.config.closed?[date]:[],blocks:(data.blocks??[]).map(block=>({...block,label:block.scope==='day'?'Reservations':block.scope==='room'?data.tables.find(t=>t.room===block.room_id)?.roomName??'Room':block.scope==='section'?data.sections?.find(s=>s.id===block.section_id)?.name??'Section':data.tables.filter(t=>block.tableIds.includes(t.id)).map(t=>t.name).join(', ')||'Tables'}))}}/>
+   <ReservationDayOverview data={data} inquiry={inquiry} onBooking={canView?setBookingId:undefined}/>
+  </>}
   {bookingId&&canView&&<OverviewBookingDetails key={location+bookingId} location={location} id={bookingId} onClose={()=>setBookingId(null)} onSaved={()=>{setBookingId(null);setRevision(value=>value+1)}}/>}
  </section>
 }
@@ -136,3 +142,4 @@ function OverviewBookingDetails({location,id,onClose,onSaved}:{location:string;i
   </>:<p role="status">Loading reservation…</p>}
  </TaskDialog>
 }
+

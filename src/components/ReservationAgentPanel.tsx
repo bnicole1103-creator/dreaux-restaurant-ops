@@ -1,8 +1,9 @@
+import {readAvailability} from '../lib/availabilityRead'
+import {requireCapacitySnapshot} from '../lib/availabilitySnapshot'
 import {useEffect,useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {bookingPlanning} from '../lib/bookingPlanningWorker'
 import {agentKey,agentPreflight,type AgentInquiry,type AgentReview} from '../lib/reservationAgent'
-import type {CapacityData} from '../lib/reservationCapacity'
 import {notifyReservationsChanged} from '../lib/reservationSync'
 
 type Result={row:AgentInquiry;label:string;reason:string;reservationId?:string}
@@ -61,9 +62,8 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
     try{
      const base=agentPreflight(row)
      if('kind' in base){await record({row,label:base.kind==='skip'?'Skipped':'Needs staff',reason:base.reason},book);if(book)seen.current.add(revision);continue}
-     const cap=await supabase.rpc('reservation_capacity_load',{p_location_id:location,p_day:base.fields.date}).abortSignal(AbortSignal.timeout(15000))
-     if(cap.error)throw cap.error
-     result=await bookingPlanning('agentReview',[cap.data as CapacityData,row])
+     const cap=requireCapacitySnapshot(await readAvailability(signal=>supabase.rpc('reservation_capacity_load',{p_location_id:location,p_day:base.fields.date}).abortSignal(signal)),base.fields.date)
+     result=await bookingPlanning('agentReview',[cap,row])
      if(result.kind!=='ready'){await record({row,label:'Needs staff',reason:result.reason},book);if(book)seen.current.add(revision);continue}
      if(!book){await record({row,label:'Ready to book',reason:result.area+' · '+result.reason},book);continue}
      if(paused.current||!alive.current)break
@@ -75,7 +75,7 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
       supabase.rpc('inquiry_archive_list',{p_location_id:location}).abortSignal(AbortSignal.timeout(10000)),
       supabase.from('reservations').select('id,phone,email,guest_name,status').eq('location_id',location).eq('reservation_date',fields.date).abortSignal(AbortSignal.timeout(10000)),
      ])
-     if(linked.error||archived.error||existing.error)throw Error('Could not verify duplicate and archive checks.')
+     if(linked.error||archived.error||existing.error||!Array.isArray(linked.data)||!Array.isArray(archived.data)||!Array.isArray(existing.data))throw Error('Could not verify duplicate and archive checks.')
      if((linked.data??[]).some((r:{source:string;inquiry_id:string})=>r.source===row.source&&r.inquiry_id===row.id)||(archived.data??[]).some((r:{source:string;inquiry_id:string})=>r.source===row.source&&r.inquiry_id===row.id)){await record({row,label:'Skipped',reason:'Inquiry already linked or archived.'},book);continue}
      const digits=(v:string|null)=>String(v??'').replace(/\D/g,'').slice(-10)
      if((existing.data??[]).some(r=>digits(r.phone)===digits(fields.phone)||fields.email&&r.email?.trim().toLowerCase()===fields.email.toLowerCase())){await record({row,label:'Needs staff',reason:'A reservation with this contact already exists on the requested day.'},book);continue}
@@ -101,7 +101,7 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
      const r=await supabase.rpc('reservation_agent_book',{p_location:location,p_request:crypto.randomUUID(),p_values:{guest_name:fields.name,phone:fields.phone,email:fields.email||null,reservation_date:fields.date,reservation_time:fields.time,party_size:Number(fields.size),room_id:result.roomId,notes:result.notes},p_fingerprint:result.fingerprint,p_tables:result.tableIds,p_duration:result.duration,p_source:row.source,p_inquiry:row.id}).abortSignal(AbortSignal.timeout(20000))
      if(r.error)throw r.error
      const id=r.data?.reservation_id
-     if(!id)throw Error('Booking result not verified. Refresh before acting.')
+     if(!id||r.data.capacity_verified!==true)throw Error('Booking result not verified. Refresh before acting.')
      changed=true;notifyReservationsChanged()
      if(r.data.already_linked||r.data.matched_existing){await record({row,label:'Needs staff',reason:'Existing linked booking found; no new message sent.',reservationId:id},book);continue}
      await record({row,label:'Booked · pending confirmation',reason:result.area+' · Guest has not confirmed.',reservationId:id},book)
@@ -136,3 +136,4 @@ export function ReservationAgentPanel({location,rows,loadedAt,disabled,onBusy,on
  {results.length>0&&<details open><summary>Agent activity · {results.length} reviewed</summary>{results.map(item=><article className="reservation-hub-card" key={agentKey(item.row)}><strong>{item.row.name} · {item.row.guests} guests · {item.row.date||'No date'}</strong><p><strong>{item.label}</strong> · {item.reason}</p>{item.reservationId?<a href={'/reservations?date='+encodeURIComponent(item.row.date)}>Open reservations</a>:<button type="button" disabled={disabled||busy} onClick={()=>onOpen(item.row)}>Review inquiry</button>}</article>)}</details>}
  </section>
 }
+

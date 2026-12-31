@@ -12,20 +12,20 @@ const minute = hour => Date.parse('2026-11-19T' + hour + ':00-06:00') / 60000
 const slots = ['17:00', '17:30', '18:00', '18:30', '19:00'].map(clock => ({ value: minute(clock), label: clock }))
 const data = {
   day: '2026-11-19', configured: true, now: minute('16:00'), open: minute('16:30'), close: minute('21:00'),
-  config: { duration: 60, buffer: 15, joinGroups: [], blockedTables: [] },
+  config: { closed:false,duration: 60, buffer: 15, joinGroups: [], blockedTables: [] },
   tables: [{ id: 't', name: 'T1', seats: 4, room: 'r', roomName: 'Dining room' }],
-  bookings: [{ id: 'existing', party: 4, tableIds: ['t'], start: minute('17:00'), end: minute('18:00'), room: '', version: 1 }],
-  slots,
+  bookings: [{ id: 'existing', name:'Existing', party: 4, tableIds: ['t'], start: minute('17:00'), end: minute('18:00'), room: '', version: 1 }],
+  slots,blocks:[],fingerprint:'fresh',
 }
 assert.deepEqual(availableMinutes(data, {
-  guests: 4, details: { time: '7:00 PM' },
+  date:data.day,guests: 4, details: { time: '7:00 PM' },
 }), [minute('18:30'), minute('19:00')], 'shows available slots around the requested time and skips conflicts including reset time')
 const openSlots = ['16:00', '16:30', '17:00', '17:30', '18:00', '20:45', '21:00']
   .map(clock => ({ value: minute(clock), label: clock }))
-assert.deepEqual(availableMinutes({ ...data, bookings: [], slots: openSlots }, { guests: 4, details: {} }),
+assert.deepEqual(availableMinutes({ ...data, bookings: [], slots: openSlots }, { date:data.day,guests: 4, details: {} }),
   ['16:30', '17:00', '17:30', '18:00', '20:45'].map(minute),
   'shows more than three pickable slots while excluding elapsed times and arrivals after the cutoff')
-assert.deepEqual(availableMinutes(data, { guests: 6, details: {} }), [])
+assert.deepEqual(availableMinutes(data, { date:data.day,guests: 6, details: {} }), [])
 
 const db = new PGlite()
 try {
@@ -143,3 +143,4 @@ try {
 } finally {
   await db.close()
 }
+
