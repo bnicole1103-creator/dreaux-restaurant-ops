@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {readAvailability} from '../lib/availabilityRead'
 import {addDays,validDay} from '../lib/calendarDates'
 import {centralInstant} from '../lib/reservationBlocks'
 import {capacityClock} from '../lib/reservationCapacity'
@@ -8,23 +9,32 @@ import './ReservationBlockNotice.css'
 
 type Block={id:string;scope:string;label:string;reason:string;starts_at:string;ends_at:string}
 type BlockRange={blocks:Block[];closed_days:string[]}
+const pendingBlocks=new Map<string,Promise<BlockRange>>()
+function loadBlocks(location:string,from:string,to:string,key:string){
+ const existing=pendingBlocks.get(key)
+ if(existing)return existing
+ const request=readAvailability(signal=>supabase.rpc('reservation_calendar_blocks',{p_location_id:location,p_from:from,p_to:to}).abortSignal(signal))
+  .then(value=>{
+   if(!value||!Array.isArray(value.blocks)||!Array.isArray(value.closed_days))throw Error('Booking blocks could not be verified.')
+   return value as BlockRange
+  }).finally(()=>pendingBlocks.delete(key))
+ pendingBlocks.set(key,request)
+ return request
+}
 
 export function useCalendarBlocks(location:string,from:string,to:string,revision:number){
- const key=location+':'+from+':'+to
+ const scope=location+':'+from+':'+to
+ const key=scope+':'+revision
  const [loaded,setLoaded]=useState<{key:string;range?:BlockRange;error?:string}>()
  useEffect(()=>{
   if(!location||!validDay(from)||!validDay(to))return
-  const controller=new AbortController()
-  void Promise.resolve(supabase.rpc('reservation_calendar_blocks',{p_location_id:location,p_from:from,p_to:to})
-   .abortSignal(AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])))
-   .then(response=>{
-    if(controller.signal.aborted)return
-    if(response.error){setLoaded({key,error:response.error.message});return}
-    setLoaded({key,range:response.data})
-   })
-   .catch(error=>{if(!controller.signal.aborted)setLoaded({key,error:String(error.message??error)})})
-  return()=>controller.abort()
- },[location,from,to,key,revision])
+  let active=true
+  // Focus/realtime refreshes share the in-flight read instead of aborting it.
+  void loadBlocks(location,from,to,scope)
+   .then(range=>{if(active)setLoaded({key,range})})
+   .catch(()=>{if(active)setLoaded({key,error:'Unable to verify booking blocks. Refresh to retry.'})})
+  return()=>{active=false}
+ },[location,from,to,key,scope])
  return loaded?.key===key?loaded:undefined
 }
 
@@ -60,3 +70,4 @@ export function ReservationDateBlocks({location,day}:{location:string;day:string
   <ReservationBlockNotice day={day} range={loaded?.range}/>
  </>
 }
+

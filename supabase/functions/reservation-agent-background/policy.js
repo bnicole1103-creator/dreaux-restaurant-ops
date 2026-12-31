@@ -1,3 +1,17 @@
+// src/lib/availabilitySnapshot.ts
+var record = (value) => !!value && typeof value === "object" && !Array.isArray(value);
+var finite = (value) => typeof value === "number" && Number.isFinite(value);
+var strings = (value) => Array.isArray(value) && value.every((x) => typeof x === "string" && x.length > 0);
+var validParty = (n) => finite(n) && Number.isInteger(n) && n > 0;
+var timestamp = (value) => typeof value === "string" && Number.isFinite(Date.parse(value));
+var unverifiedAvailability = "Availability could not be verified. Retry before offering times or booking.";
+function isCompleteCapacitySnapshot(value, day) {
+  if (!record(value) || value.day !== day || typeof value.configured !== "boolean" || !finite(value.now) || !finite(value.open) || !finite(value.close) || value.close <= value.open || typeof value.fingerprint !== "string" || !value.fingerprint.trim() || !record(value.config)) return false;
+  const c = value.config;
+  if (typeof c.closed !== "boolean" || !finite(c.duration) || c.duration <= 0 || !finite(c.buffer) || c.buffer < 0 || !Array.isArray(c.joinGroups) || !c.joinGroups.every(strings) || !strings(c.blockedTables)) return false;
+  return Array.isArray(value.tables) && value.tables.every((t) => record(t) && typeof t.id === "string" && typeof t.name === "string" && validParty(t.seats) && typeof t.room === "string" && typeof t.roomName === "string") && Array.isArray(value.bookings) && value.bookings.every((b) => record(b) && typeof b.id === "string" && typeof b.name === "string" && validParty(b.party) && (b.start === null || finite(b.start)) && (b.end === null || finite(b.end)) && (!finite(b.start) || !finite(b.end) || b.end > b.start) && strings(b.tableIds) && typeof b.room === "string") && Array.isArray(value.blocks) && value.blocks.every((b) => record(b) && typeof b.id === "string" && ["day", "room", "section", "table"].includes(String(b.scope)) && typeof b.reason === "string" && timestamp(b.starts_at) && timestamp(b.ends_at) && Date.parse(String(b.ends_at)) > Date.parse(String(b.starts_at)) && strings(b.tableIds)) && Array.isArray(value.slots) && value.slots.every((s) => record(s) && finite(s.value) && typeof s.label === "string");
+}
+
 // src/lib/inquiryReservationFields.ts
 function inquiryDetails(value) {
   let details = value;
@@ -163,6 +177,57 @@ function reservationConflicts(data, candidate) {
   })).sort((a, b) => Number(b.direct) - Number(a.direct) || (a.start ?? 0) - (b.start ?? 0));
 }
 
+// src/lib/availabilityRead.ts
+var isTransientAvailabilityError = (error) => {
+  const e = error;
+  return [408, 429, 502, 503, 504, 520].includes(e?.status ?? 0) || /AbortError|TimeoutError|timed? ?out|signal.*abort|aborted|failed to fetch|network.?error|fetch failed|connection reset|statement timeout|canceling statement|57014/i.test([e?.name, e?.message, e?.code, String(error)].join(" "));
+};
+async function readAvailability(read, parent, timeoutMs = 12e3, delayMs = 350) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    parent?.throwIfAborted();
+    const controller = new AbortController();
+    const abort = () => controller.abort(parent?.reason);
+    parent?.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(() => controller.abort(new DOMException("Availability request timed out", "TimeoutError")), timeoutMs);
+    let onAbort = () => {
+    };
+    try {
+      const canceled = new Promise((_, reject) => {
+        onAbort = () => reject(controller.signal.reason);
+        controller.signal.addEventListener("abort", onAbort, { once: true });
+      });
+      const response = await Promise.race([Promise.resolve(read(controller.signal)), canceled]);
+      controller.signal.throwIfAborted();
+      if (response.error) {
+        const original = response.error;
+        throw Object.assign(new Error(String(original.message ?? response.error)), { name: original.name ?? "Error", code: original.code, status: response.status });
+      }
+      return response.data;
+    } catch (error) {
+      parent?.throwIfAborted();
+      if (attempt === 1 || !isTransientAvailabilityError(error)) throw error;
+    } finally {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", abort);
+      controller.signal.removeEventListener("abort", onAbort);
+    }
+    await new Promise((resolve, reject) => {
+      const abort2 = () => {
+        clearTimeout(timer2);
+        parent?.removeEventListener("abort", abort2);
+        reject(parent?.reason);
+      };
+      const timer2 = setTimeout(() => {
+        parent?.removeEventListener("abort", abort2);
+        resolve();
+      }, delayMs);
+      if (parent?.aborted) abort2();
+      else parent?.addEventListener("abort", abort2, { once: true });
+    });
+  }
+  throw Error("Availability could not be verified.");
+}
+
 // src/lib/reservationAgent.ts
 var clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/Chicago", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 var today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -192,7 +257,8 @@ function reviewReservationAgent(data, row, now = /* @__PURE__ */ new Date()) {
   const pre = agentPreflight(row, now);
   if ("kind" in pre) return pre;
   const { fields, notes } = pre;
-  if (data.day !== fields.date || !data.configured || data.config.closed) return { kind: "staff", reason: "No verified open service settings for the requested day." };
+  if (!isCompleteCapacitySnapshot(data, fields.date)) return { kind: "staff", reason: unverifiedAvailability };
+  if (!data.configured || data.config.closed) return { kind: "staff", reason: "No verified open service settings for the requested day." };
   const start = data.slots.find((s) => clock.format(new Date(s.value * 6e4)) === fields.time)?.value;
   const duration = data.config.duration;
   if (start === void 0 || start < data.now || start * 6e4 <= now.getTime() || start + duration + data.config.buffer > data.close) return { kind: "staff", reason: "First requested time is outside the available dining window." };
@@ -212,5 +278,6 @@ function reviewReservationAgent(data, row, now = /* @__PURE__ */ new Date()) {
 export {
   agentKey,
   agentPreflight,
+  readAvailability,
   reviewReservationAgent
 };

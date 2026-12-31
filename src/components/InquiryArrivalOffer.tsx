@@ -1,4 +1,6 @@
 import './InquiryArrivalOffer.css'
+import {readAvailability} from '../lib/availabilityRead'
+import {requireCapacitySnapshot} from '../lib/availabilitySnapshot'
 import { inquiryReservationFields } from '../lib/inquiryReservationFields'
 import { inquirySeatingPreference } from '../lib/reservationSeating'
 import { useEffect, useRef, useState } from 'react'
@@ -15,20 +17,28 @@ type Selection = { day: string; arrival: string }
 type Arrivals = ReturnType<typeof availableInquiryArrivalOffers>
 const centralDate = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit'})
 
-export function InquiryArrivalOffer({ location, inquiry, onUse }: {
+type ArrivalOfferProps={
   location: string
   inquiry: InquiryReservationSource
   onUse?: (day: string, time: string) => void
-}) {
+}
+export function InquiryArrivalOffer(props:ArrivalOfferProps){
+ const {location,inquiry}=props
+ const key=JSON.stringify([location,inquiry.source,inquiry.id,inquiry.date,inquiry.guests,inquirySeatingPreference(inquiry.details)])
+ return <InquiryArrivalOfferContent key={key} {...props}/>
+}
+function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
   const [selection, setSelection] = useState<Selection | null>(null)
   const [offer, setOffer] = useState<{ link: string; arrivals: Arrivals; explanation: string } | null>(null)
-  const [availability, setAvailability] = useState<{ arrivals: Arrivals; fingerprint: string | null; closing: Date | null } | null>(null)
+  const [availability, setAvailability] = useState<{ arrivals: Arrivals; fingerprint: string; closing: Date | null } | null>(null)
   const [chosenMinutes, setChosenMinutes] = useState<number[]>([])
   const [manualTime, setManualTime] = useState('')
   const [busy, setBusy] = useState<'checking' | 'generating' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const lock = useRef(false)
+  const checking = useRef<AbortController|null>(null)
+  useEffect(()=>()=>checking.current?.abort(),[location,inquiry.id,inquiry.source,inquiry.date])
   const args = { p_location: location, p_source: inquiry.source, p_inquiry: inquiry.id }
   const guests = Number(inquiry.guests)
   const canOffer = /^\d{4}-\d{2}-\d{2}$/.test(inquiry.date) && Number.isInteger(guests) && guests >= 1 && guests <= 500
@@ -45,7 +55,7 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
     }
     void refresh()
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh()
+      if (document.visibilityState === 'visible' && !lock.current) void refresh()
     }, 15000)
     return () => { active = false; window.clearInterval(timer) }
   }, [location, inquiry.source, inquiry.id])
@@ -53,24 +63,30 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
   async function checkAvailability() {
     if (lock.current || !canOffer) return
     lock.current = true
+    const controller=new AbortController()
+    checking.current=controller
     setBusy('checking')
+    setAvailability(null)
+    setOffer(null)
     setError('')
     setNotice('')
     try {
-      const capacity = await supabase.rpc('reservation_capacity_load', {
+      const capacity = requireCapacitySnapshot(await readAvailability(signal=>supabase.rpc('reservation_capacity_load', {
         p_location_id: location, p_day: inquiry.date,
-      }).abortSignal(AbortSignal.timeout(15000))
-      if (capacity.error) throw capacity.error
-      const arrivals = capacity.data?.configured ? await bookingPlanning('offers',[capacity.data,inquiry]) : []
-      const schedule = capacity.data
-      const closing = schedule?.configured && schedule.config && !schedule.config.closed && Number.isFinite(schedule.close)
-        ? new Date(schedule.close * 60000) : null
-      setAvailability({ arrivals, fingerprint: schedule?.fingerprint ?? null, closing })
+      }).abortSignal(signal),controller.signal),inquiry.date)
+      const arrivals = await bookingPlanning('offers',[capacity,inquiry],controller.signal)
+      if(controller.signal.aborted)return
+      const closing = capacity.configured && !capacity.config.closed && Number.isFinite(capacity.close)
+        ? new Date(capacity.close * 60000) : null
+      setAvailability({ arrivals, fingerprint: capacity.fingerprint, closing })
       setChosenMinutes(current => current.filter(minute => arrivals.some(option => option.minute === minute)))
     } catch (caught) {
+      if(controller.signal.aborted)return
       setAvailability(null)
-      setError((caught as Error).message || 'Could not check available times.')
+      setChosenMinutes([])
+      setError('Unable to verify available times. Choose available times to retry.')
     } finally {
+      if(checking.current===controller)checking.current=null
       lock.current = false
       setBusy(null)
     }
@@ -123,7 +139,9 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
       setOffer({ link: confirmationOrigin + '/reservation-arrival-options#token=' + result.data, arrivals, explanation })
       setAvailability(null)
     } catch (caught) {
-      setError((caught as Error).message || 'Could not generate the guest link.')
+      setAvailability(null)
+      setChosenMinutes([])
+      setError((caught as Error).message || 'Could not generate the guest link. Refresh availability before trying again.')
     } finally {
       lock.current = false
       setBusy(null)
@@ -214,3 +232,5 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
     {error && <p role="alert">{error}</p>}
   </section>
 }
+
+

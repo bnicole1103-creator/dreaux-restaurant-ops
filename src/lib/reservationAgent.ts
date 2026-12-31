@@ -1,3 +1,4 @@
+import {isCompleteCapacitySnapshot,unverifiedAvailability} from './availabilitySnapshot'
 import {inquiryDetails,inquiryReservationFields} from './inquiryReservationFields'
 import {normalizeInquiryStatus} from './inquiryDisplay'
 import {inquiryReservationNotes} from './inquiryTags'
@@ -34,7 +35,8 @@ export function agentPreflight(row:AgentInquiry,now=new Date()):{fields:ReturnTy
 export function reviewReservationAgent(data:CapacityData,row:AgentInquiry,now=new Date()):AgentReview{
  const pre=agentPreflight(row,now);if('kind' in pre)return pre
  const {fields,notes}=pre
- if(data.day!==fields.date||!data.configured||data.config.closed)return {kind:'staff',reason:'No verified open service settings for the requested day.'}
+ if(!isCompleteCapacitySnapshot(data,fields.date))return {kind:'staff',reason:unverifiedAvailability}
+ if(!data.configured||data.config.closed)return {kind:'staff',reason:'No verified open service settings for the requested day.'}
  const start=data.slots.find(s=>clock.format(new Date(s.value*60000))===fields.time)?.value
  const duration=data.config.duration
  if(start===undefined||start<data.now||start*60000<=now.getTime()||start+duration+data.config.buffer>data.close)return {kind:'staff',reason:'First requested time is outside the available dining window.'}
@@ -52,3 +54,7 @@ export function reviewReservationAgent(data:CapacityData,row:AgentInquiry,now=ne
  if(seating==='indoor'&&area.includes('Courtyard'))return {kind:'staff',reason:'Indoor seating unavailable; courtyard needs guest approval.'}
  return {kind:'ready',reason:'Requested time fits without moving another booking.',fields,tableIds:ids,roomId:tables[0].room,area,duration,fingerprint:data.fingerprint,notes}
 }
+
+
+// The background edge function bundles the same bounded read-only retry policy.
+export {readAvailability} from './availabilityRead'
