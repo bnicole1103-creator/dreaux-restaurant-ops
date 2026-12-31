@@ -41,7 +41,7 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  }
  const message=reminder?reservationCardReminder(link):confirmationInvitation(link,false,audit?.square_card_required===true&&audit.square_card_saved!==true)
  const confirmationLabel=error?'Unavailable':loaded?(active||guestConfirmationLabel(audit)==='Confirmed'?confirmationWorkflowLabel(audit):'Not confirmed'):'Loading…'
- const cancellationMessage='Hi, this is JusTini’s New Orleans. Your reservation was canceled because we did not receive the required card on file. If you’d like to rebook, please reply and we’ll be happy to check availability. Thank you for understanding!'
+ const cancellationMessage='Hi, this is JusTini’s New Orleans. Your reservation was canceled because we did not receive the required card on file. If you’d like to rebook, please submit a new inquiry. We’ll move forward based on availability at that time. Thank you for understanding!'
  const confirmationControls=<>
   {cancelled&&<button type="button" onClick={()=>setCancellationDraft(true)}>Draft missing-card cancellation message</button>}
   {error&&<span role="alert">{error} <button type="button" onClick={()=>setRevision(v=>v+1)}>Retry confirmation status</button></span>}
