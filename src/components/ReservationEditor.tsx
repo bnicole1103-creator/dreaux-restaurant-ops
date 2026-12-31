@@ -1,3 +1,4 @@
+import {selectedInquiryTags,setInquiryTags} from '../lib/inquiryTags'
 import {time12} from '../lib/time12'
 import {TimeInput12} from './TimeInput12'
 import {ReservationDateBlocks} from './ReservationBlockNotice'
@@ -24,7 +25,9 @@ export function ReservationEditor({reservation,locationId,tables,team,onSaved,on
   const [notes,setNotes]=useState(reservation.notes??'')
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  const tags=selectedInquiryTags(notes)
   async function save(){
+    if(notes.length>4000){setError('Shorten the notes before saving. Notes and icons together can be up to 4,000 characters.');return}
     setBusy(true);setError('')
     try {
       const result=await supabase.rpc('floor_edit_reservation',{
@@ -61,6 +64,18 @@ export function ReservationEditor({reservation,locationId,tables,team,onSaved,on
         <fieldset disabled={reservation.placement_locked} data-design-block="section.e8efffeff8601455f9c9"><legend><PageWord id="sectioncopy.d9402e7947020969a019">{"Tables (select any number)"}</PageWord></legend><button type="button" onClick={()=>setTableIds([])}><PageWord id="sectioncopy.1b61200f7b799cb0fa2e">{"Clear tables"}</PageWord></button><TableMapChoice location={locationId} selected={tableIds} onChange={setTableIds} disabled={busy||reservation.placement_locked}/><div className="closeout-table-grid">{tables.map(t=><label key={t.id}><input type="checkbox" checked={tableIds.includes(t.id)} onChange={e=>setTableIds(ids=>e.target.checked?[...ids,t.id]:ids.filter(id=>id!==t.id))}/>{t.table_name}</label>)}</div></fieldset>
       </details>
       <label><ScreenText id="ReservationEditor.server">Server</ScreenText><select value={server} onChange={e=>setServer(e.target.value)}><option value="">Unassigned</option>{team.map(m=><option key={m.user_id} value={m.user_id}>{m.profile?.preferred_name||m.profile?.full_name||m.role}</option>)}</select></label>
+      <fieldset>
+        <legend>Celebration icons</legend>
+        {['🎂 Birthday','🥂 Anniversary','🎉 Celebration'].map(tag=><label key={tag}>
+          <input type="checkbox" checked={tags.includes(tag)} onChange={event=>{
+            const checked=event.currentTarget.checked
+            setNotes(current=>{
+              const selected=selectedInquiryTags(current)
+              return setInquiryTags(current,checked?[...selected,tag]:selected.filter(item=>item!==tag))
+            })
+          }}/>{tag}
+        </label>)}
+      </fieldset>
       <label><ScreenText id="ReservationEditor.notes">Notes and guest requests</ScreenText><textarea rows={3} maxLength={4000} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
       <button type="button" disabled={reservation.placement_locked} onClick={()=>{
         timeControls.current?.scrollIntoView({block:'center'})
