@@ -12,13 +12,15 @@ import './ReservationConfirmationActions.css'
 export function ReservationConfirmationActions({location,reservationId,status,initiallyOpen=false,compact=false,onClose,onOpen}:{onOpen?:()=>void;location:string;reservationId:string;status?:string|null;initiallyOpen?:boolean;compact?:boolean;onClose?:()=>void}){
  const [audit,setAudit]=useState<ConfirmationState|null>(null),[loaded,setLoaded]=useState(false),[error,setError]=useState(''),[dialog,setDialog]=useState(initiallyOpen),[link,setLink]=useState(''),[busy,setBusy]=useState(false),[actionError,setActionError]=useState(''),[revision,setRevision]=useState(0)
  const [reminder,setReminder]=useState(false)
+ const [cancellationDraft,setCancellationDraft]=useState(false)
+ const cancelled=['cancelled','canceled'].includes((status??'').toLowerCase())
  const host=useRef<HTMLElement|null>(null),lock=useRef(false),identity=useRef('');identity.current=location+':'+reservationId
  useEffect(()=>{
   let live=true,sequence=0;setAudit(null);setLoaded(false);setError('')
   const refresh=()=>{const ticket=++sequence;void readConfirmation(location,reservationId).then(value=>{if(live&&sequence===ticket){setAudit(value);if(!value?.valid)setLink('');setLoaded(true);setError('')}}).catch(e=>{if(live&&sequence===ticket){setAudit(null);setLoaded(false);setError(e.message)}})}
   refresh();const stop=watchGuestRefresh(()=>{if(host.current?.getClientRects().length)refresh()},location);return()=>{live=false;sequence++;stop()}
  },[location,reservationId,revision])
- useEffect(()=>{setLink('');setReminder(false);setDialog(initiallyOpen);setActionError('')},[location,reservationId,initiallyOpen])
+ useEffect(()=>{setLink('');setReminder(false);setCancellationDraft(false);setDialog(initiallyOpen);setActionError('')},[location,reservationId,initiallyOpen])
  const active=!['cancelled','canceled','removed','expired','no_show','completed','departed','seated'].includes((status??'').toLowerCase())
  const needsCard=active&&audit?.confirmation_open!==false&&audit?.square_card_required===true&&audit.square_card_saved!==true&&guestConfirmationLabel(audit)!=='Confirmed'
  function openDialog(){
@@ -39,7 +41,9 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  }
  const message=reminder?reservationCardReminder(link):confirmationInvitation(link,false,audit?.square_card_required===true&&audit.square_card_saved!==true)
  const confirmationLabel=error?'Unavailable':loaded?(active||guestConfirmationLabel(audit)==='Confirmed'?confirmationWorkflowLabel(audit):'Not confirmed'):'Loading…'
+ const cancellationMessage='Hi, this is JusTini’s New Orleans. Your reservation was canceled because we did not receive the required card on file. If you’d like to rebook, please reply and we’ll be happy to check availability. Thank you for understanding!'
  const confirmationControls=<>
+  {cancelled&&<button type="button" onClick={()=>setCancellationDraft(true)}>Draft missing-card cancellation message</button>}
   {error&&<span role="alert">{error} <button type="button" onClick={()=>setRevision(v=>v+1)}>Retry confirmation status</button></span>}
   {active&&!initiallyOpen&&audit?.confirmation_open!==false&&<span className="reservation-confirmation-buttons"><button type="button" disabled={busy} onClick={openDialog}>{audit?.link_sent_at?'Resend confirmation link':'Send confirmation link'}</button><button type="button" disabled={busy} onClick={openDialog}>Open Messages</button></span>}
   {needsCard&&!initiallyOpen&&<button type="button" disabled={busy} onClick={openReminder}>Send add-card reminder</button>}
@@ -51,6 +55,11 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  return <Container ref={node=>{host.current=node}} className={compact?'reservation-confirmation-actions floor-compact-confirmation':'reservation-confirmation-actions'}>
   {compact ? <details><summary aria-label={'Guest confirmation: '+confirmationLabel}>{confirmationLabel==='Needs confirmation link sent'?'Link needed':confirmationLabel}</summary>{confirmationControls}</details>
     : <><strong role="status" className={loaded&&guestConfirmationLabel(audit)==='Confirmed'?'guest-confirmed':'guest-unconfirmed'}>Guest confirmation: {confirmationLabel}</strong>{confirmationControls}</>}
+  {cancelled&&cancellationDraft&&<TaskDialog title="Missing-card cancellation message" onClose={()=>setCancellationDraft(false)}>
+   <p>Use this draft only if the reservation was canceled because the required card wasn’t added.</p>
+   <label>Guest message<textarea readOnly rows={5} value={cancellationMessage} onFocus={event=>event.currentTarget.select()}/></label>
+   <ReservationMessagesButton location={location} reservationId={reservationId} message={cancellationMessage}/>
+  </TaskDialog>}
   {dialog&&<TaskDialog title={reminder?"Send add-card reminder":"Generate confirmation link"} busy={busy} onClose={()=>{setDialog(false);onClose?.()}}>
    <ReservationLinkContact location={location} reservationId={reservationId}/>
    {needsCard&&!reminder&&<button type="button" disabled={busy} onClick={openReminder}>Send add-card reminder</button>}
