@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { InquiryReservationSource } from './InquiryReservationDialog'
 import { type availableInquiryArrivalOffers, arrivalClockValue, maxInquiryOfferTimes } from '../lib/inquiryArrivalOptions'
 import {bookingPlanning} from '../lib/bookingPlanningWorker'
+import { TimeInput12 } from './TimeInput12'
 import { time12 } from '../lib/time12'
 import { confirmationOrigin } from '../lib/reservationConfirmation'
 import { messageComposerUrl } from '../lib/messageComposer'
@@ -22,6 +23,7 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
   const [offer, setOffer] = useState<{ link: string; arrivals: Arrivals } | null>(null)
   const [availability, setAvailability] = useState<{ arrivals: Arrivals; fingerprint: string | null } | null>(null)
   const [chosenMinutes, setChosenMinutes] = useState<number[]>([])
+  const [manualTime, setManualTime] = useState('')
   const [busy, setBusy] = useState<'checking' | 'generating' | null>(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -68,6 +70,25 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
       lock.current = false
       setBusy(null)
     }
+  }
+
+  function addManualTime() {
+    if (!availability || lock.current) return
+    setError('')
+    setNotice('')
+    const option = availability.arrivals.find(item => arrivalClockValue(new Date(item.minute * 60000)) === manualTime)
+    if (!option) {
+      setError(`${time12(manualTime)} is not available for this party on ${inquiry.date}. Choose another time or refresh availability.`)
+      return
+    }
+    if (chosenMinutes.includes(option.minute)) {
+      setNotice(`${time12(manualTime)} is already selected.`)
+      return
+    }
+    if (chosenMinutes.length >= maxInquiryOfferTimes) return
+    setChosenMinutes(current => [...current, option.minute])
+    setManualTime('')
+    setNotice(`${time12(manualTime)} added to the times to offer.`)
   }
 
   async function generate() {
@@ -125,6 +146,28 @@ export function InquiryArrivalOffer({ location, inquiry, onUse }: {
         : selection ? 'Choose replacement times' : 'Choose available times'}
     </button> : <p>Add the inquiry date and party size to offer alternate times.</p>}
     {availability && <>
+      <fieldset disabled={!!busy}>
+        <legend>Add a time manually · Central</legend>
+        <TimeInput12 aria-label="Time to offer" value={manualTime} onChange={event => {
+          setManualTime(event.currentTarget.value)
+          setError('')
+          setNotice('')
+        }}/>
+        <button type="button" disabled={!manualTime || chosenMinutes.length >= maxInquiryOfferTimes}
+          onClick={addManualTime}>Add time</button>
+      </fieldset>
+      {chosenMinutes.length > 0 && <div aria-label="Selected times to offer">
+        <strong>Selected times</strong>
+        <ul>{availability.arrivals.filter(option => chosenMinutes.includes(option.minute)).map(option =>
+          <li key={option.minute}>{arrivalLabel(option)}{' '}
+            <button type="button" disabled={!!busy} aria-label={'Remove ' + arrivalLabel(option)}
+              onClick={() => {
+                setChosenMinutes(current => current.filter(minute => minute !== option.minute))
+                setNotice('')
+              }}>Remove</button>
+          </li>
+        )}</ul>
+      </div>}
       {availability.arrivals.length ? <fieldset disabled={!!busy}>
         <legend>Times to offer · {inquiry.date} · Central</legend>
         <p>Choose up to {maxInquiryOfferTimes} times. Selected times: {chosenMinutes.length}.</p>
