@@ -1,6 +1,7 @@
 import {quickTaskRecipientMatches,taskAssignmentPriority} from '../lib/quickTaskPlan'
 import {requiredWorkDefaults} from '../lib/requiredWorkDefaults'
 import { useWorkspaceRecovery } from '../lib/workspaceRecovery'
+import {workingPositionKey} from '../lib/workingPositions'
 import { WorkingPositionSelect } from './WorkingPositionSelect'
 import {RosterTaskPicker,useRosterTaskCatalog} from './RosterTaskPicker'
 import {usePrepareWorkStatus} from './PrepareWorkStatus'
@@ -111,15 +112,28 @@ export function CrewScheduleTools({location,date,disabled,active=true,inlineRevi
   const weekday=new Date(date+'T12:00:00Z').getUTCDay()
   for(const option of [...data.task_presets].sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id))){
    const template=taskCatalog.templates[option.id]
-   if(!template?.reviewed||!template.items.length||!['opening','morning'].includes(template.phase?.trim().toLowerCase()??'')
+   const phase=template?.phase?.trim().toLowerCase()??''
+   const opening=phase==='opening'||phase==='morning'
+   if(!template?.reviewed||!template.items.length||(!opening&&!['running','midday','evening','closing'].includes(phase))
     ||(template.weekday!=null&&template.weekday!==weekday)||used.has(option.id))continue
    const priority=taskAssignmentPriority(template).filter(role=>role.trim().toLowerCase()!=='general')
-   const candidates=priority.map(role=>crew.filter(r=>quickTaskRecipientMatches({...template,assignment_positions:[role]},r.role)))
+   const phaseCrew=crew.filter(row=>{
+    const start=minutes(row.start_time)
+    if(workingPositionKey(row.role)==='server')return opening?start<=13*60:start>13*60
+    if(phase==='closing')return row.end_mode==='close'||data.rows.some(shift=>shift.id===row.id&&shift.close)
+    if(phase==='evening')return start>13*60
+    if(phase==='midday'){
+     const end=minutes(row.end_time)
+     return start<=13*60&&Number.isFinite(end)&&(end<start||end>13*60)
+    }
+    return true
+   })
+   const candidates=priority.map(role=>phaseCrew.filter(r=>quickTaskRecipientMatches({...template,assignment_positions:[role]},r.role)))
     .find(rows=>rows.length)
    if(!candidates)continue
    // Split whole checklists among the people coming in for opening, not the later shift.
    const start=minutes(candidates[0].start_time)
-   const pool=[...new Map(candidates.filter(r=>minutes(r.start_time)-start<=60&&!r.has_tasks&&!(r.task_templates?.length))
+   const pool=[...new Map(candidates.filter(r=>(!opening||minutes(r.start_time)-start<=60)&&!r.has_tasks&&!(r.task_templates?.length))
     .reverse().map(r=>[r.user_id,r])).values()]
    const row=pool.sort((a,b)=>(loadByUser.get(a.user_id)??0)-(loadByUser.get(b.user_id)??0)
     ||a.start_time.localeCompare(b.start_time)||a.id.localeCompare(b.id))[0]
@@ -131,7 +145,7 @@ export function CrewScheduleTools({location,date,disabled,active=true,inlineRevi
   if(!assigned.size)return
   setDraft(draft.map(row=>assigned.has(row.id)?{...row,task_templates:assigned.get(row.id)}:row))
   setEdited(true)
-  setNotice('Opening task lists are preselected. Review, uncheck or add lists before saving.')
+  setNotice('Shift task lists are preselected. Review, uncheck or add lists before saving.')
  },[active,baseSnapshot,coverageOnly,data,date,draft,inlineReview,location,queuedFingerprint,ready,taskCatalog])
  const signature=JSON.stringify([date,draft,baseSnapshot])
  const applied=release?.result&&release.attempt?.plan.some(item=>item.id==='crew'&&item.fingerprint===signature)
