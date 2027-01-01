@@ -4,7 +4,7 @@ import type { AssignmentGroup } from '../lib/taskAssignmentGroups'
 import { quickTaskRecipientMatches } from '../lib/quickTaskPlan'
 
 type Pick = { id:string; version:number }
-type Template = { id:string; items:string[]; title:string; position:string; assignment_positions?:string[]|null; assignment_group?:string|null }
+type Template = { phase?:string; reviewed?:boolean; weekday?:number|null; id:string; items:string[]; title:string; position:string; assignment_positions?:string[]|null; assignment_group?:string|null }
 
 type Catalog = { location:string; templates:Record<string,Template>; saved:AssignmentGroup[]; errors:string[] }
 export function useRosterTaskCatalog(location:string) {
