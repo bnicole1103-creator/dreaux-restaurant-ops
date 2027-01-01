@@ -1,3 +1,4 @@
+import {quickTaskRecipientMatches,taskAssignmentPriority} from '../lib/quickTaskPlan'
 import {requiredWorkDefaults} from '../lib/requiredWorkDefaults'
 import { useWorkspaceRecovery } from '../lib/workspaceRecovery'
 import { WorkingPositionSelect } from './WorkingPositionSelect'
@@ -95,6 +96,43 @@ export function CrewScheduleTools({location,date,disabled,active=true,inlineRevi
    setNotice('Queued roster restored for review.')
   }catch{}
  },[ready,queuedFingerprint,release?.result,date])
+ const suggestedFor=useRef('')
+ useEffect(()=>{
+  const key=location+':'+date
+  if(!inlineReview||coverageOnly||!active||!ready||!data?.manager||!data.open||!data.requirements_supported
+   ||data.confirmed_at||data.override||!taskCatalog||!draft.length
+   ||dirtyRef.current||queuedFingerprint||suggestedFor.current===key)return
+  const crew=draft.filter(r=>r.requires_tasks&&r.user_id&&/^\d{2}:\d{2}$/.test(r.start_time))
+   .sort((a,b)=>a.start_time.localeCompare(b.start_time)||a.id.localeCompare(b.id))
+  const assigned=new Map<string,TaskPreset[]>()
+  const used=new Set(draft.flatMap(r=>(r.task_templates??[]).map(t=>t.id)))
+  const loadByUser=new Map<string,number>()
+  const minutes=(time:string)=>Number(time.slice(0,2))*60+Number(time.slice(3,5))
+  const weekday=new Date(date+'T12:00:00Z').getUTCDay()
+  for(const option of [...data.task_presets].sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id))){
+   const template=taskCatalog.templates[option.id]
+   if(!template?.reviewed||!template.items.length||!['opening','morning'].includes(template.phase?.trim().toLowerCase()??'')
+    ||(template.weekday!=null&&template.weekday!==weekday)||used.has(option.id))continue
+   const priority=taskAssignmentPriority(template).filter(role=>role.trim().toLowerCase()!=='general')
+   const candidates=priority.map(role=>crew.filter(r=>quickTaskRecipientMatches({...template,assignment_positions:[role]},r.role)))
+    .find(rows=>rows.length)
+   if(!candidates)continue
+   // Split whole checklists among the people coming in for opening, not the later shift.
+   const start=minutes(candidates[0].start_time)
+   const pool=[...new Map(candidates.filter(r=>minutes(r.start_time)-start<=60&&!r.has_tasks&&!(r.task_templates?.length))
+    .reverse().map(r=>[r.user_id,r])).values()]
+   const row=pool.sort((a,b)=>(loadByUser.get(a.user_id)??0)-(loadByUser.get(b.user_id)??0)
+    ||a.start_time.localeCompare(b.start_time)||a.id.localeCompare(b.id))[0]
+   if(!row)continue
+   assigned.set(row.id,[...(assigned.get(row.id)??[]),{id:option.id,version:option.version}])
+   loadByUser.set(row.user_id,(loadByUser.get(row.user_id)??0)+template.items.length)
+  }
+  suggestedFor.current=key
+  if(!assigned.size)return
+  setDraft(draft.map(row=>assigned.has(row.id)?{...row,task_templates:assigned.get(row.id)}:row))
+  setEdited(true)
+  setNotice('Opening task lists are preselected. Review, uncheck or add lists before saving.')
+ },[active,baseSnapshot,coverageOnly,data,date,draft,inlineReview,location,queuedFingerprint,ready,taskCatalog])
  const signature=JSON.stringify([date,draft,baseSnapshot])
  const applied=release?.result&&release.attempt?.plan.some(item=>item.id==='crew'&&item.fingerprint===signature)
  useEffect(()=>{
