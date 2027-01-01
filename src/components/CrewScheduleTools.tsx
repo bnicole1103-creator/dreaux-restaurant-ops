@@ -110,12 +110,13 @@ export function CrewScheduleTools({location,date,disabled,active=true,inlineRevi
   const loadByUser=new Map<string,number>()
   const minutes=(time:string)=>Number(time.slice(0,2))*60+Number(time.slice(3,5))
   const weekday=new Date(date+'T12:00:00Z').getUTCDay()
+  const groups=new Map<string,{pick:TaskPreset;items:number;ranks:Map<string,number>}[]>()
   for(const option of [...data.task_presets].sort((a,b)=>a.title.localeCompare(b.title)||a.id.localeCompare(b.id))){
    const template=taskCatalog.templates[option.id]
    const phase=template?.phase?.trim().toLowerCase()??''
    const opening=phase==='opening'||phase==='morning'
    if(!template?.reviewed||!template.items.length||(!opening&&!['running','midday','evening','closing'].includes(phase))
-    ||(template.weekday!=null&&template.weekday!==weekday)||used.has(option.id))continue
+    ||(template.weekday!=null&&template.weekday!==weekday) )continue
    const priority=taskAssignmentPriority(template).filter(role=>role.trim().toLowerCase()!=='general')
    const phaseCrew=crew.filter(row=>{
     const start=minutes(row.start_time)
@@ -128,24 +129,35 @@ export function CrewScheduleTools({location,date,disabled,active=true,inlineRevi
     }
     return true
    })
-   const candidates=priority.map(role=>phaseCrew.filter(r=>quickTaskRecipientMatches({...template,assignment_positions:[role]},r.role)))
-    .find(rows=>rows.length)
-   if(!candidates)continue
-   // Split whole checklists among the people coming in for opening, not the later shift.
-   const start=minutes(candidates[0].start_time)
-   const pool=[...new Map(candidates.filter(r=>(!opening||minutes(r.start_time)-start<=60)&&!r.has_tasks&&!(r.task_templates?.length))
-    .reverse().map(r=>[r.user_id,r])).values()]
-   const row=pool.sort((a,b)=>(loadByUser.get(a.user_id)??0)-(loadByUser.get(b.user_id)??0)
-    ||a.start_time.localeCompare(b.start_time)||a.id.localeCompare(b.id))[0]
+   const ranked=phaseCrew.map(row=>({row,rank:priority.findIndex(role=>
+    quickTaskRecipientMatches({...template,assignment_positions:[role]},row.role))})).filter(candidate=>candidate.rank>=0)
+   const firstByRank=new Map<number,number>()
+   for(const {row,rank} of ranked)if(!firstByRank.has(rank))firstByRank.set(rank,minutes(row.start_time))
+   const ranks=new Map(ranked.filter(({row,rank})=>!opening||minutes(row.start_time)-firstByRank.get(rank)!<=60)
+    .map(({row,rank})=>[row.id,rank]))
+   const name=template.assignment_group?.trim().toLowerCase()
+   const groupKey=name?JSON.stringify([opening?'opening':phase,name]):option.id
+   groups.set(groupKey,[...(groups.get(groupKey)??[]),{pick:{id:option.id,version:option.version},items:template.items.length,ranks}])
+  }
+  for(const group of groups.values()){
+   if(group.some(entry=>used.has(entry.pick.id)))continue
+   const pool=crew.flatMap(row=>{
+    if(row.has_tasks||row.task_templates?.length)return []
+    const ranks=group.map(entry=>entry.ranks.get(row.id)??-1)
+    return ranks.includes(-1)?[]:[{row,worst:Math.max(...ranks),total:ranks.reduce((a,b)=>a+b,0)}]
+   })
+   const row=pool.sort((a,b)=>a.worst-b.worst||a.total-b.total
+    ||(loadByUser.get(a.row.user_id)??0)-(loadByUser.get(b.row.user_id)??0)
+    ||a.row.start_time.localeCompare(b.row.start_time)||a.row.id.localeCompare(b.row.id))[0]?.row
    if(!row)continue
-   assigned.set(row.id,[...(assigned.get(row.id)??[]),{id:option.id,version:option.version}])
-   loadByUser.set(row.user_id,(loadByUser.get(row.user_id)??0)+template.items.length)
+   assigned.set(row.id,[...(assigned.get(row.id)??[]),...group.map(entry=>entry.pick)])
+   loadByUser.set(row.user_id,(loadByUser.get(row.user_id)??0)+group.reduce((sum,entry)=>sum+entry.items,0))
   }
   suggestedFor.current=key
   if(!assigned.size)return
   setDraft(draft.map(row=>assigned.has(row.id)?{...row,task_templates:assigned.get(row.id)}:row))
   setEdited(true)
-  setNotice('Shift task lists are preselected. Review, uncheck or add lists before saving.')
+  setNotice('Task groups are preselected by shift. Review, uncheck or add lists before saving.')
  },[active,baseSnapshot,coverageOnly,data,date,draft,inlineReview,location,queuedFingerprint,ready,taskCatalog])
  const signature=JSON.stringify([date,draft,baseSnapshot])
  const applied=release?.result&&release.attempt?.plan.some(item=>item.id==='crew'&&item.fingerprint===signature)
