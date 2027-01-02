@@ -20,9 +20,9 @@ function followUp(name:string,event:string,size:string,date:string,attached:bool
   const party=size?' for '+size+' '+(size==='1'?'guest':'guests'):''
   const when=formatEventDate(date)
   const next=attached
-    ? 'I’ve attached our private event information for you to review.'
-    : 'I’d be happy to share our private event information if you’re interested.'
-  return `${greeting} This is Athena from JusTini’s. I’m reaching out about your ${occasion} request${party}${when?' on '+when:''}. We offer traditional dining for parties of up to 15 guests. Parties of 16 or more must be booked as private events. ${next} Please let me know if you have any questions or would like to move forward!`
+    ? 'We’ve attached our private event information for you to review.'
+    : 'We’d be happy to share our private event information if you’re interested.'
+  return `${greeting} This is JusTini’s reaching out regarding your ${occasion} request${party}${when?' on '+when:''}. We offer traditional dining for parties of up to 15 guests. Parties of 16 or more must be booked as private events. ${next} Please let us know if you have any questions or would like to move forward!`
 }
 
 export function LargePartyFollowUp({inquiry}:{inquiry:InquiryReservationSource}){
