@@ -16,7 +16,9 @@ export function MarkConfirmationLinkSent({location,reservationId,link,linkId,onS
   setError('')
   try{
    const params={p_location:location,p_id:reservationId}
-   const result=await (linkId
+   const result=await (reminder && linkId
+    ? supabase.rpc('reservation_staff_reminder_mark_sent',{...params,p_link:linkId})
+    : linkId
     ? supabase.rpc('reservation_staff_current_link_mark_sent',{...params,p_link:linkId})
     : supabase.rpc('reservation_staff_link_mark_sent',{...params,p_token:link?new URLSearchParams(new URL(link).hash.slice(1)).get('token'):null})
    ).abortSignal(AbortSignal.timeout(15000))
