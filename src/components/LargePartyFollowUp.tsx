@@ -14,24 +14,24 @@ function formatEventDate(date:string){
   return eventDateFormat.format(day)
 }
 
-function followUp(event:string,date:string,attached:boolean){
-  const detail=event.trim()||'large-party reservation'
-  const article=/^[aeiou]/i.test(detail)?'an':'a'
-  const occasion=/^(?:a|an|the)\s/i.test(detail)?detail:article+' '+detail
+function followUp(name:string,event:string,size:string,date:string,attached:boolean){
+  const greeting=name?'Hi '+name+'!':'Hi!'
+  const occasion=event.trim()||'dinner'
+  const party=size?' for '+size+' '+(size==='1'?'guest':'guests'):''
   const when=formatEventDate(date)
   const next=attached
-    ? 'Please review the attached event information and let us know if you have any questions or would like to move forward with your booking.'
-    : 'Please let us know if you have any questions or would like to move forward with your booking.'
-  return `Hi! This is JusTini’s reaching out regarding your request for ${occasion}${when?' on '+when:''}. ${next} We look forward to the opportunity to host you and your guests!`
+    ? 'We’ve attached our private event information for you to review.'
+    : 'We’d be happy to share our private event information if you’re interested.'
+  return `${greeting} This is JusTini’s reaching out regarding your ${occasion} request${party}${when?' on '+when:''}. We offer traditional dining for parties of up to 15 guests. Parties of 16 or more must be booked as private events. ${next} Please let us know if you have any questions or would like to move forward!`
 }
 
 export function LargePartyFollowUp({inquiry}:{inquiry:InquiryReservationSource}){
-  const {date,phone}=inquiryReservationFields(inquiry)
+  const {name,date,phone,size}=inquiryReservationFields(inquiry)
   const occasion=Object.entries(inquiry.details).find(([key,value])=>
     /^(?:occasion|event type|event_type)$/i.test(key)&&typeof value==='string'&&value.trim()
   )?.[1]
   const type=String(inquiry.details.Type??'')
-  const initialEvent=typeof occasion==='string'?occasion.trim():type==='private_party'?'private party':'large-party reservation'
+  const initialEvent=typeof occasion==='string'?occasion.trim():type==='private_party'?'private party':'dinner'
   const [event,setEvent]=useState(initialEvent)
   const [attached,setAttached]=useState(false)
   const [draft,setDraft]=useState('')
@@ -56,7 +56,7 @@ export function LargePartyFollowUp({inquiry}:{inquiry:InquiryReservationSource})
     <div className="reservation-hub-controls">
       <label>Event or occasion<input value={event} maxLength={120} placeholder="Private brunch" onChange={e=>setEvent(e.target.value)}/></label>
       <label><input type="checkbox" checked={attached} onChange={e=>setAttached(e.target.checked)}/> I’ll attach the event information</label>
-      <button type="button" onClick={()=>{setDraft(followUp(event,date,attached));setFeedback('')}}>Generate message</button>
+      <button type="button" onClick={()=>{setDraft(followUp(name,event,size,date,attached));setFeedback('')}}>Generate message</button>
     </div>
     {eventDate&&<p>Requested date · {eventDate}</p>}
     {draft&&<>
