@@ -1,4 +1,5 @@
 import './InquiryArrivalOffer.css'
+import { TaskDialog } from './TaskDialog'
 import {readAvailability} from '../lib/availabilityRead'
 import {requireCapacitySnapshot} from '../lib/availabilitySnapshot'
 import { inquiryReservationFields } from '../lib/inquiryReservationFields'
@@ -28,6 +29,7 @@ export function InquiryArrivalOffer(props:ArrivalOfferProps){
  return <InquiryArrivalOfferContent key={key} {...props}/>
 }
 function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
+  const [messagesOpen, setMessagesOpen] = useState(false)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [offer, setOffer] = useState<{ link: string; arrivals: Arrivals; explanation: string } | null>(null)
   const [availability, setAvailability] = useState<{ arrivals: Arrivals; fingerprint: string; closing: Date | null } | null>(null)
@@ -169,6 +171,8 @@ function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
       <p role="status"><strong>Guest selected {time12(time)} Central on {selection.day}.</strong></p>
       {onUse && <button type="button" onClick={() => onUse(selection.day, time)}>Use guest’s selected time</button>}
     </>}
+    {canOffer && <button type="button" onClick={() => setMessagesOpen(true)}>Guest messages</button>}
+    {messagesOpen && <TaskDialog title="Inquiry guest messages" busy={!!busy} onClose={() => setMessagesOpen(false)}>
     {canOffer ? <button type="button" disabled={!!busy} onClick={() => void checkAvailability()}>
       {busy === 'checking' ? 'Checking availability…' : availability ? 'Refresh available times'
         : selection ? 'Choose replacement times' : 'Choose available times'}
@@ -233,6 +237,7 @@ function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
     </>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
+    </TaskDialog>}
   </section>
 }
 
