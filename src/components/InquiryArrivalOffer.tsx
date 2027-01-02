@@ -111,10 +111,10 @@ function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
     setNotice(`${time12(manualTime)} added to the times to offer.`)
   }
 
-  async function generate() {
-    if (lock.current || !canOffer || !availability) return
-    const arrivals = availability.arrivals.filter(option => chosenMinutes.includes(option.minute))
-    if (availability.arrivals.length && !arrivals.length) return
+  async function generate(dateAndWaitlistOnly = false) {
+    if (lock.current || !canOffer || (!dateAndWaitlistOnly && !availability)) return
+    const arrivals = dateAndWaitlistOnly ? [] : (availability?.arrivals ?? []).filter(option => chosenMinutes.includes(option.minute))
+    if (!dateAndWaitlistOnly && !arrivals.length) return
     const replace = !!selection
     if (replace && !window.confirm('Replace this offer and ask the guest to make a new selection?')) return
     lock.current = true
@@ -125,23 +125,23 @@ function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
       const {name, phone, email, time} = inquiryReservationFields(inquiry)
       const result = await supabase.rpc('inquiry_guest_followup_create', {
         ...args, p_day: inquiry.date, p_party: guests, p_minutes: arrivals.map(option=>option.minute),
-        p_fingerprint: availability.fingerprint, p_replace: replace,
+        p_fingerprint: dateAndWaitlistOnly ? null : availability?.fingerprint ?? null, p_replace: replace,
         p_contact: {name, phone, email, time, details: {seatingPreference: inquirySeatingPreference(inquiry.details)}},
       }).abortSignal(AbortSignal.timeout(15000))
       if (result.error) throw result.error
       setSelection(null)
-      const closing = availability.closing
+      const closing = availability?.closing
       const closeTime = closing && arrivalClockValue(closing)
       const explanation = closing && closeTime && /^\d{2}:\d{2}$/.test(time)
         && centralDate.format(closing) === inquiry.date && time >= closeTime
         ? 'The time requested is unavailable as the restaurant closes at ' + time12(closeTime) + ' on ' + inquiry.date + '. '
-        : ''
+        : dateAndWaitlistOnly ? 'Unfortunately, the requested time is unavailable. ' : ''
       setOffer({ link: confirmationOrigin + '/reservation-arrival-options#token=' + result.data, arrivals, explanation })
       setAvailability(null)
     } catch (caught) {
       setAvailability(null)
       setChosenMinutes([])
-      setError((caught as Error).message || 'Could not generate the guest link. Refresh availability before trying again.')
+      setError((caught as Error).message || 'Could not generate the guest link. Please try again.')
     } finally {
       lock.current = false
       setBusy(null)
@@ -173,6 +173,9 @@ function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
       {busy === 'checking' ? 'Checking availability…' : availability ? 'Refresh available times'
         : selection ? 'Choose replacement times' : 'Choose available times'}
     </button> : <p>Add the inquiry date and party size to offer alternate times.</p>}
+    {canOffer && <button type="button" disabled={!!busy} onClick={() => void generate(true)}>
+      Draft time unavailable · another date or waitlist
+    </button>}
     {availability && <>
       <fieldset disabled={!!busy}>
         <legend>Add a time manually · Central</legend>
@@ -211,13 +214,13 @@ function InquiryArrivalOfferContent({location,inquiry,onUse}:ArrivalOfferProps){
           </label>
         })}</div>
       </fieldset> : <p role="status">No available times found for {inquiry.date}. You can send a link for another date or the waitlist.</p>}
-      <button type="button" disabled={!!busy || (!!availability.arrivals.length && !chosenMinutes.length)}
+      {availability.arrivals.length>0&&<button type="button" disabled={!!busy || !chosenMinutes.length}
         onClick={() => void generate()}>
-        {busy === 'generating' ? 'Generating link…' : availability.arrivals.length ? 'Generate guest options link' : 'Generate date and waitlist link'}
-      </button>
+        {busy === 'generating' ? 'Generating link…' : 'Generate guest options link'}
+      </button>}
     </>}
     {message && (noAlternateTimes || !selection) && <>
-      {noAlternateTimes ? <p role="status">No alternate times found for {inquiry.date}.</p> : <p>Offering {offeredTimes} Central on {inquiry.date}.</p>}
+      {noAlternateTimes ? <p role="status">This invitation offers another date or the waitlist.</p> : <p>Offering {offeredTimes} Central on {inquiry.date}.</p>}
       <label>{availability ? 'Previously generated invitation' : 'Guest invitation'}<textarea readOnly rows={4} value={message} onFocus={event => event.target.select()} /></label>
       <div className="feed-actions">
         <button type="button" onClick={() => void Promise.resolve().then(() => navigator.clipboard.writeText(message))
