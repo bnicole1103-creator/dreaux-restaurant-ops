@@ -2,8 +2,8 @@ import {useRef,useState} from 'react'
 import {supabase} from '../lib/supabase'
 import {notifyReservationsChanged} from '../lib/reservationSync'
 
-export function MarkConfirmationLinkSent({location,reservationId,link,linkId,onSaved}:{
- location:string;reservationId:string;link?:string;linkId?:string;onSaved?:(sentAt:string)=>void
+export function MarkConfirmationLinkSent({location,reservationId,link,linkId,onSaved,reminder=false}:{
+ location:string;reservationId:string;link?:string;linkId?:string;reminder?:boolean;onSaved?:(sentAt:string)=>void
 }){
  const [busy,setBusy]=useState(false)
  const [sent,setSent]=useState(false)
@@ -32,9 +32,9 @@ export function MarkConfirmationLinkSent({location,reservationId,link,linkId,onS
   }
  }
  return <div>
-  {sent?<p role="status">Confirmation link marked as sent.</p>:<>
+  {sent?<p role="status">{reminder?'Reminder sent recorded.':'Confirmation link marked as sent.'}</p>:<>
    <p>After you send the message, record it here.</p>
-   <button type="button" disabled={busy} onClick={()=>void markSent()}>{busy?'Saving…':'Mark confirmation link sent'}</button>
+   <button type="button" disabled={busy} onClick={()=>void markSent()}>{busy?'Saving…':reminder?'Mark reminder sent':'Mark confirmation link sent'}</button>
   </>}
   {error&&<p role="alert">{error}</p>}
  </div>
