@@ -14,7 +14,8 @@ async function flush(location:string){
  const jobs=queues.get(location)??[];queues.delete(location)
  for(let offset=0;offset<jobs.length;offset+=250){const chunk=jobs.slice(offset,offset+250)
   try{
-   const r=await supabase.rpc('reservation_confirmation_summaries',{p_location:location,p_ids:[...new Set(chunk.map(j=>j.id))]}).abortSignal(AbortSignal.timeout(15000))
+   let r=await supabase.rpc('reservation_confirmation_message_summaries',{p_location:location,p_ids:[...new Set(chunk.map(j=>j.id))]}).abortSignal(AbortSignal.timeout(15000))
+   if(missing(r.error))r=await supabase.rpc('reservation_confirmation_summaries',{p_location:location,p_ids:[...new Set(chunk.map(j=>j.id))]}).abortSignal(AbortSignal.timeout(15000))
    if(missing(r.error)){
     // Older deployments keep working while the additive migration is installed.
     // Bound fallback concurrency; never bypass access failures.
