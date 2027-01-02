@@ -36,7 +36,7 @@ export function ReservationConfirmationActions({location,reservationId,status,in
   lock.current=true;setBusy(true);setActionError('');setDialog(true)
   const key=identity.current
   try{
-   {const r=await (forReminder?createStaffCardReminderLink(location,reservationId):createStaffConfirmationLink(reservationId));if(r.error)throw Error(r.error.message);if(!r.data?.token)throw Error('Confirmation link was not returned.');if(identity.current!==key)return;setLink(confirmationOrigin+'/reservation-confirmation#token='+r.data.token);setRevision(v=>v+1);notifyReservationsChanged()}
+   {const r=await (forReminder?createStaffCardReminderLink(location,reservationId):createStaffConfirmationLink(reservationId));if(r.error)throw Error(r.error.message);if(!r.data?.token)throw Error('Confirmation link was not returned.');if(identity.current!==key)return;setLink(confirmationOrigin+'/reservation-confirmation#token='+r.data.token);setLoaded(false);setRevision(v=>v+1);notifyReservationsChanged()}
   }catch(e){if(identity.current===key)setActionError(String((e as Error).message??e))}finally{lock.current=false;if(identity.current===key)setBusy(false)}
  }
  function openReminder(){
@@ -80,7 +80,7 @@ export function ReservationConfirmationActions({location,reservationId,status,in
    {(!reminder||!link)&&<button type="button" disabled={busy||!loaded||(reminder&&!needsCard)||(confirmReminder&&!canRemind)} onClick={()=>void generate(reminder)}>{busy?'Generating…':reminder?'Prepare reminder link':link?'Generate replacement link':'Generate link'}</button>}
    {!loaded&&<p role="status">{error||'Loading confirmation status…'}{error&&<button type="button" onClick={()=>setRevision(v=>v+1)}>Retry</button>}</p>}
    {busy&&<p role="status">Preparing confirmation link…</p>}{actionError&&<p role="alert">{actionError}</p>}
-   {!busy&&!actionError&&loaded&&link&&(!reminder||needsCard)&&(!confirmReminder||canRemind)&&<><ReservationMessagesButton key={link+String(reminder)} location={location} reservationId={reservationId} message={message}/><label>{reminder||confirmReminder?"Reminder message":"Confirmation message"}<textarea readOnly rows={6} value={message}/></label><MarkConfirmationLinkSent key={link+':'+String(reminder||confirmReminder)} location={location} reservationId={reservationId} link={link} reminder={reminder||confirmReminder} onSaved={()=>setRevision(v=>v+1)}/></>}
+   {!busy&&!actionError&&loaded&&link&&(!reminder||needsCard)&&(!confirmReminder||canRemind)&&<><ReservationMessagesButton key={link+String(reminder)} location={location} reservationId={reservationId} message={message}/><label>{reminder||confirmReminder?"Reminder message":"Confirmation message"}<textarea readOnly rows={6} value={message}/></label>{(!isReminder||audit?.link_id)&&<MarkConfirmationLinkSent key={link+':'+String(reminder||confirmReminder)} location={location} reservationId={reservationId} link={link} linkId={isReminder?audit?.link_id??undefined:undefined} reminder={isReminder} onSaved={()=>setRevision(v=>v+1)}/>}</>}
    </>}
   </TaskDialog>}
  </Container>
