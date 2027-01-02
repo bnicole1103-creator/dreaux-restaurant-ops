@@ -27,7 +27,7 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  const canDraftCancellation=cancelled||(active&&audit?.square_card_required===true&&audit.square_card_saved!==true)
  const canRemind=active&&loaded&&audit?.confirmation_open!==false&&!needsCard&&guestConfirmationLabel(audit)!=='Confirmed'
  function openDialog(){
-  setActionError('');setReminder(false);setConfirmReminder(false)
+  setActionError('');setReminder(false);setConfirmReminder(false);setCancellationDraft(cancelled)
   if(onOpen)onOpen()
   else setDialog(true)
  }
@@ -49,28 +49,28 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  const confirmationLabel=error?'Unavailable':loaded?(active||guestConfirmationLabel(audit)==='Confirmed'?confirmationWorkflowLabel(audit):'Not confirmed'):'Loading…'
  const cancellationMessage='Hi, this is JusTini’s New Orleans. Your reservation was canceled because we did not receive the required card on file. If you’d like to rebook, please submit a new inquiry. We’ll move forward based on availability at that time. Thank you for understanding!'
  const confirmationControls=<>
-  {canDraftCancellation&&!initiallyOpen&&<button type="button" onClick={()=>setCancellationDraft(true)}>Draft missing-card cancellation message</button>}
+  {!initiallyOpen&&(canDraftCancellation||(active&&audit?.confirmation_open!==false))&&
+   <button type="button" disabled={busy} onClick={openDialog}>Guest messages</button>}
   {error&&<span role="alert">{error} <button type="button" onClick={()=>setRevision(v=>v+1)}>Retry confirmation status</button></span>}
-  {active&&!initiallyOpen&&audit?.confirmation_open!==false&&<span className="reservation-confirmation-buttons"><button type="button" disabled={busy} onClick={openDialog}>{audit?.link_sent_at?'Resend confirmation link':'Send confirmation link'}</button><button type="button" disabled={busy} onClick={openDialog}>Open Messages</button></span>}
-  {canRemind&&!initiallyOpen&&<button type="button" disabled={busy} onClick={openConfirmationReminder}>Send confirmation reminder</button>}
-  {needsCard&&!initiallyOpen&&<button type="button" disabled={busy} onClick={openReminder}>Send add-card reminder</button>}
-  {active&&!initiallyOpen&&audit?.link_id&&!audit.link_sent_at&&guestConfirmationLabel(audit)!=='Confirmed'&&
-   <MarkConfirmationLinkSent key={audit.link_id} location={location} reservationId={reservationId} linkId={audit.link_id}
-    onSaved={sentAt=>{setAudit(previous=>previous?{...previous,link_sent_at:sentAt}:previous);setRevision(v=>v+1)}}/>}
  </>
  const Container=compact?'div':'span'
  return <Container ref={node=>{host.current=node}} className={compact?'reservation-confirmation-actions floor-compact-confirmation':'reservation-confirmation-actions'}>
   {compact ? <details><summary aria-label={'Guest confirmation: '+confirmationLabel}>{confirmationLabel==='Needs confirmation link sent'?'Link needed':confirmationLabel}</summary>{confirmationControls}</details>
     : <><strong role="status" className={loaded&&guestConfirmationLabel(audit)==='Confirmed'?'guest-confirmed':'guest-unconfirmed'}>Guest confirmation: {confirmationLabel}</strong>{confirmationControls}</>}
-  {canDraftCancellation&&cancellationDraft&&<TaskDialog title="Missing-card cancellation message" onClose={()=>setCancellationDraft(false)}>
-   <p>{cancelled?'Use this draft only if the reservation was canceled because the required card wasn’t added.':'You can prepare this draft now. Cancel the reservation before sending it to the guest.'}</p>
-   <label>Guest message<textarea readOnly rows={5} value={cancellationMessage} onFocus={event=>event.currentTarget.select()}/></label>
-   <ReservationMessagesButton location={location} reservationId={reservationId} message={cancellationMessage}/>
-  </TaskDialog>}
-  {dialog&&<TaskDialog title={reminder?"Send add-card reminder":confirmReminder?"Send confirmation reminder":"Generate confirmation link"} busy={busy} onClose={()=>{setDialog(false);onClose?.()}}>
+  {dialog&&<TaskDialog title="Guest messages" busy={busy} onClose={()=>{setDialog(false);onClose?.()}}>
    <ReservationLinkContact location={location} reservationId={reservationId}/>
-   {canRemind&&!confirmReminder&&<button type="button" disabled={busy} onClick={openConfirmationReminder}>Send confirmation reminder</button>}
-   {needsCard&&!reminder&&<button type="button" disabled={busy} onClick={openReminder}>Send add-card reminder</button>}
+   <div className="reservation-confirmation-buttons" aria-label="Message type">
+    {active&&audit?.confirmation_open!==false&&<button type="button" disabled={busy} aria-pressed={!reminder&&!confirmReminder&&!cancellationDraft}
+     onClick={()=>{setCancellationDraft(false);setReminder(false);setConfirmReminder(false);setActionError('')}}>Confirmation link</button>}
+    {canRemind&&<button type="button" disabled={busy} aria-pressed={confirmReminder&&!cancellationDraft} onClick={()=>{setCancellationDraft(false);openConfirmationReminder()}}>Confirmation reminder</button>}
+    {needsCard&&<button type="button" disabled={busy} aria-pressed={reminder&&!cancellationDraft} onClick={()=>{setCancellationDraft(false);openReminder()}}>Add-card reminder</button>}
+    {canDraftCancellation&&<button type="button" disabled={busy} aria-pressed={cancellationDraft} onClick={()=>setCancellationDraft(true)}>Missing-card cancellation</button>}
+   </div>
+   {cancellationDraft ? canDraftCancellation&&<>
+    <p>{cancelled?'Use this draft only if the reservation was canceled because the required card wasn’t added.':'You can prepare this draft now. Cancel the reservation before sending it to the guest.'}</p>
+    <label>Guest message<textarea readOnly rows={5} value={cancellationMessage} onFocus={event=>event.currentTarget.select()}/></label>
+    <ReservationMessagesButton location={location} reservationId={reservationId} message={cancellationMessage}/>
+   </> : active&&audit?.confirmation_open!==false&&<> 
    <p>{reminder?"Prepare a secure link so the guest can add a card and confirm.":"Generate a link to open a prefilled message."}</p>
    {!link&&audit?.link_id&&!audit.link_sent_at&&guestConfirmationLabel(audit)!=='Confirmed'&&
     <MarkConfirmationLinkSent key={audit.link_id} location={location} reservationId={reservationId} linkId={audit.link_id} onSaved={()=>setRevision(v=>v+1)}/>}
@@ -78,7 +78,8 @@ export function ReservationConfirmationActions({location,reservationId,status,in
    {(!reminder||!link)&&<button type="button" disabled={busy||!loaded||audit?.confirmation_open===false||(reminder&&!needsCard)||(confirmReminder&&!canRemind)} onClick={()=>void generate(reminder)}>{busy?'Generating…':reminder?'Prepare reminder link':link?'Generate replacement link':'Generate link'}</button>}
    {!loaded&&<p role="status">{error||'Loading confirmation status…'}{error&&<button type="button" onClick={()=>setRevision(v=>v+1)}>Retry</button>}</p>}
    {busy&&<p role="status">Preparing confirmation link…</p>}{actionError&&<p role="alert">{actionError}</p>}
-   {!busy&&!actionError&&loaded&&link&&(!reminder||needsCard)&&(!confirmReminder||canRemind)&&<><ReservationMessagesButton key={link+String(reminder)} location={location} reservationId={reservationId} message={message}/><label>{reminder||confirmReminder?"Reminder message":"Confirmation message"}<textarea readOnly rows={6} value={message}/></label><MarkConfirmationLinkSent key={link} location={location} reservationId={reservationId} link={link} onSaved={()=>setRevision(v=>v+1)}/></>}
+   {!busy&&!actionError&&loaded&&link&&(!reminder||needsCard)&&(!confirmReminder||canRemind)&&<><ReservationMessagesButton key={link+String(reminder)} location={location} reservationId={reservationId} message={message}/><label>{reminder||confirmReminder?"Reminder message":"Confirmation message"}<textarea readOnly rows={6} value={message}/></label><MarkConfirmationLinkSent key={link+':'+String(reminder||confirmReminder)} location={location} reservationId={reservationId} link={link} reminder={reminder||confirmReminder} onSaved={()=>setRevision(v=>v+1)}/></>}
+   </>}
   </TaskDialog>}
  </Container>
 }
