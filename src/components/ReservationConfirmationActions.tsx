@@ -45,6 +45,8 @@ export function ReservationConfirmationActions({location,reservationId,status,in
  function openConfirmationReminder(){
   setActionError('');setReminder(false);setConfirmReminder(true);setDialog(true)
  }
+ const isReminder=reminder||confirmReminder
+ const currentLinkId=loaded&&!busy&&!link&&audit?.link_id&&guestConfirmationLabel(audit)!=='Confirmed'&&(isReminder||!audit.link_sent_at)?audit.link_id:undefined
  const message=confirmReminder?'Hi, this is JusTini’s New Orleans. You haven’t confirmed your reservation yet. Will you still be joining us? If so, please tap Confirm in the link below to secure your booking. If we don’t receive your confirmation, your reservation will be canceled. Thank you!\n\n'+link:reminder?reservationCardReminder(link):confirmationInvitation(link,false,audit?.square_card_required===true&&audit.square_card_saved!==true)
  const confirmationLabel=error?'Unavailable':loaded?(active||guestConfirmationLabel(audit)==='Confirmed'?confirmationWorkflowLabel(audit):'Not confirmed'):'Loading…'
  const cancellationMessage='Hi, this is JusTini’s New Orleans. Your reservation was canceled because we did not receive the required card on file. If you’d like to rebook, please submit a new inquiry. We’ll move forward based on availability at that time. Thank you for understanding!'
@@ -72,8 +74,8 @@ export function ReservationConfirmationActions({location,reservationId,status,in
     <ReservationMessagesButton location={location} reservationId={reservationId} message={cancellationMessage}/>
    </> : active&&audit?.confirmation_open!==false&&<> 
    <p>{reminder?"Prepare a secure link so the guest can add a card and confirm.":"Generate a link to open a prefilled message."}</p>
-   {!link&&audit?.link_id&&!audit.link_sent_at&&guestConfirmationLabel(audit)!=='Confirmed'&&
-    <MarkConfirmationLinkSent key={audit.link_id} location={location} reservationId={reservationId} linkId={audit.link_id} onSaved={()=>setRevision(v=>v+1)}/>}
+   {currentLinkId&&
+    <MarkConfirmationLinkSent key={currentLinkId+':'+String(isReminder)} location={location} reservationId={reservationId} linkId={currentLinkId} reminder={isReminder} onSaved={()=>setRevision(v=>v+1)}/>}
    {(audit?.expires_at||audit?.responded_at)&&<p role="note">Generating a replacement link will stop the previous link from working. The guest will need to confirm again.</p>}
    {(!reminder||!link)&&<button type="button" disabled={busy||!loaded||(reminder&&!needsCard)||(confirmReminder&&!canRemind)} onClick={()=>void generate(reminder)}>{busy?'Generating…':reminder?'Prepare reminder link':link?'Generate replacement link':'Generate link'}</button>}
    {!loaded&&<p role="status">{error||'Loading confirmation status…'}{error&&<button type="button" onClick={()=>setRevision(v=>v+1)}>Retry</button>}</p>}
